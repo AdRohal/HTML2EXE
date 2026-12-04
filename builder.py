@@ -27,6 +27,7 @@ if sys.stderr and hasattr(sys.stderr, 'reconfigure'):
 
 from h2e import dashboard, iconfinder, jobs, python_builder, syscheck, templates  # noqa: E402
 from h2e import secrets as envsecrets  # noqa: E402
+from h2e import tauri_builder  # noqa: E402
 from h2e import workspace  # noqa: E402
 from h2e.analyzer import ProjectAnalyzer, walk_project  # noqa: E402
 from h2e.android_builder import AndroidBuilder  # noqa: E402
@@ -164,7 +165,7 @@ class BuilderHTTPHandler(SimpleHTTPRequestHandler):
     
     query = {}
 
-    ASYNC_ENDPOINTS = ('build-project', 'convert-python-to-exe', 'build-android')
+    ASYNC_ENDPOINTS = ('build-project', 'convert-python-to-exe', 'build-android', 'build-tauri')
 
     def _start_async(self, endpoint, body):
         """Run a long endpoint as a background job and return its id."""
@@ -513,6 +514,19 @@ class BuilderHTTPHandler(SimpleHTTPRequestHandler):
                     self.send_json({'error': str(exc)}, 404)
                 except ValueError as exc:
                     self.send_json({'error': str(exc)}, 400)
+
+            elif endpoint in ('analyze-tauri', 'build-tauri') and method == 'POST':
+                data = json.loads(body) if body else {}
+                folder = str(data.get('folderPath', ''))
+                if not folder or not os.path.isdir(folder):
+                    self.send_json({'success': False, 'error': 'Invalid folder path'}, 400)
+                elif not tauri_builder.is_tauri(folder):
+                    self.send_json({'success': True, 'tauri': False})
+                elif endpoint == 'analyze-tauri':
+                    self.send_json({'success': True, 'tauri': True, **tauri_builder.plan(os.path.abspath(folder))})
+                else:
+                    result = tauri_builder.build(folder, data.get('exclude') or [])
+                    self.send_json(result, 200 if result['success'] else 500)
 
             elif endpoint == 'env-scan' and method == 'POST':
                 data = json.loads(body) if body else {}

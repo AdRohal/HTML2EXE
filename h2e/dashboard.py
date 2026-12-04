@@ -11,7 +11,7 @@ import time
 
 from .security import project_dir_for, projects_root
 
-APP_VERSION = '2.5'
+APP_VERSION = '2.6'
 
 
 def record_build(metadata_dir, result):
