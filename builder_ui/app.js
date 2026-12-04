@@ -247,7 +247,51 @@ function nodeMissing() {
   return !!c && !c.ok;
 }
 
+/* A Tauri app has a Rust back end: the normal web build would drop it, so it gets its own panel and build. */
+const mb = (n) => (n / 1048576).toFixed(n < 10485760 ? 1 : 0) + ' MB';
+async function tauriPanel(folder) {
+  const box = $('#rTauri'), form = $('#bForm');
+  box.hidden = true; form.hidden = false;
+  const p = await api('analyze-tauri', { folderPath: folder });
+  if (!p.tauri || B.folder !== folder) return;
+  form.hidden = true; box.hidden = false;
+  const ticks = p.optional.map((e) => h('li', {}, h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: 'checked', value: e.path }), h('span', {}, h('b', { text: e.path }), h('small', { text: mb(e.bytes) })))));
+  const go2 = h('button', { class: 'btn btn-primary', type: 'button', text: 'Build the installer' });
+  go2.addEventListener('click', () => {
+    const exclude = [...box.querySelectorAll('input[type=checkbox]')].filter((i) => !i.checked).map((i) => i.value);
+    runTauri(folder, exclude, p.name);
+  });
+  box.replaceChildren(...[
+    h('h2', { class: 'sec', id: 'h-tauri', text: 'Desktop app with a back end (Tauri)' }),
+    h('p', { class: 'help', text: `${p.name} ${p.version}: the front end in src and the Rust back end in src-tauri are built together into one installer. A web-only build would leave the back end out.` }),
+    h('p', { class: 'help', text: p.license ? `License shown by the installer: ${p.license}.` : 'No LICENSE file in the project, so the installer shows no license page.' }),
+    h('p', { class: 'help', text: p.ownBranding ? 'The installer uses the design already set in the project.' : 'Installer colours are taken from the app icon.' }),
+    h('p', { class: 'help', text: 'Packed into the app (untick to leave out of this build; nothing is deleted):' }),
+    h('ul', { class: 'env-list tauri-list' }, ticks),
+    h('p', { class: 'help', text: 'Never packed, nothing to untick: ' + (p.neverShipped.join(', ') || 'none') + '.' }),
+    p.resources.length ? h('p', { class: 'help', text: 'Extra files the project installs beside the app: ' + p.resources.map((r) => r.split('/').pop()).join(', ') + '.' }) : null,
+    p.droppedByBuild.length ? h('p', { class: 'help', text: 'Removed by the build step of this project: ' + p.droppedByBuild.join(', ') + '.' }) : null,
+    h('p', { class: 'help', text: 'The installer is saved in Downloads and replaces an older one with the same name.' }),
+    go2].filter(Boolean));
+}
+
+function runTauri(folder, exclude, name) {
+  if (B.busy) { toast('A build is still running.', true); return; }
+  B.busy = true;
+  stage('build', 'job');
+  runJob($('#view-build [data-stage="job"]'), {
+    title: `Building ${name}`,
+    steps: [{ label: 'Web front end', rx: /vite|npm run build/i }, { label: 'Rust back end', rx: /Compiling|Finished/ }, { label: 'Installer', rx: /nsis|bundle/i }],
+    start: async () => ({ endpoint: 'build-tauri', payload: { folderPath: folder, exclude } }),
+    render: (kind, data) => resultBlock(kind, kind === 'ok'
+      ? [h('p', { class: 'result-text', text: `${data.path} (${mb(data.bytes)})` }), h('div', { class: 'result-actions' }, h('button', { class: 'btn btn-primary', type: 'button', text: 'Open folder', onclick: () => openFolder(data.folder) }))]
+      : failParts(data, { label: 'Back to the project', fn: () => stage('build', 'ready') })),
+    onDone: () => { B.busy = false; },
+  });
+}
+
 function enterReady(presetName) {
+  tauriPanel(B.folder);
   const a = B.scan.analysis || {};
   $('#rPath').textContent = B.folder;
   $('#rPath').title = B.folder;

@@ -99,7 +99,7 @@ def main():
         return 1
     setup = result['exePath']
     digest = sha256(setup)
-    with open(setup + '.sha256', 'w', encoding='utf-8') as fh:
+    with open(setup + '.sha256', 'w', encoding='utf-8', newline=chr(10)) as fh:
         fh.write(f'{digest} *{os.path.basename(setup)}\n')
     shutil.rmtree(home, ignore_errors=True)
     print(f'\nRELEASE READY ({time.time() - started:.0f}s): {setup}\n  size  {os.path.getsize(setup) / (1024 * 1024):.1f} MB\n  sha256 {digest}')
