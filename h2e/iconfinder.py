@@ -24,7 +24,7 @@ ICON_DIRS = ('', 'public', 'static', 'assets', 'asset', 'images', 'image', 'img'
              'public/img', 'public/icons', 'public/assets', 'static/images', 'static/img', 'static/icons',
              'assets/images', 'assets/img', 'assets/icons', 'www', 'web', 'dist', 'build', 'out', 'wwwroot',
              'electron', 'build/icons')
-SKIP_DIRS = {'node_modules', '.git', 'venv', '.venv', '__pycache__', 'vendor', '.next', '.nuxt', 'site-packages'}
+SKIP_DIRS = {'node_modules', '.git', 'venv', '.venv', '__pycache__', 'vendor', 'backups', '.next', '.nuxt', 'site-packages'}
 # file stem -> base score (higher = more clearly "the icon of this app")
 NAME_SCORES = (
     (re.compile(r'^(app[-_]?icon|application[-_]?icon|icon[-_]?(512|256|192|1024)|android-chrome-(512|192)x(512|192))$', re.I), 100),

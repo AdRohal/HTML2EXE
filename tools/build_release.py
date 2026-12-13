@@ -30,10 +30,11 @@ if hasattr(sys.stdout, 'reconfigure'):
 PUBLISHER = 'AdRohal'
 EMAIL = 'Rohal.dev@hotmail.com'
 KOFI = 'https://ko-fi.com/adrohal'
-TAGLINE = 'Turn websites and Python programs into Windows apps and installers.'
+TAGLINE = 'Turn websites, desktop app source code and Python programs into Windows apps and installers.'
 POINTS = (
     'Portable .exe or Setup installer, with your own icon',
     'React, Vue, Astro, Next.js, PHP, Laravel and plain HTML',
+    'Source to EXE: Tauri, Electron, .NET, Rust or your own build command',
     'Encrypted .env secrets, tested builds, everything stays on your PC',
 )
 # nothing here is shipped: tests, docs, project notes and tooling folders (dot-folders are skipped automatically)
@@ -81,6 +82,8 @@ def main():
         'isolated': False, 'outputType': 'installer', 'installerEngine': 'builtin', 'appVersion': version,
         'publisher': PUBLISHER, 'outputDir': out_dir, 'excludeData': list(EXCLUDE), 'extraData': ['LICENSE'],
         'brand': brand, 'setupName': setup_name,
+        # Pillow can use numpy, HTML2EXE never does: left in, it adds 27 MB when it happens to be installed
+        'excludeModules': ['numpy'],
     }
     started = time.time()
     job = jobs.start_job('release', lambda j: python_builder.convert(payload)[0])

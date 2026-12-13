@@ -16,6 +16,7 @@
   <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></symbol>
   <symbol id="i-list" viewBox="0 0 24 24"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h10"/></symbol>
   <symbol id="i-code" viewBox="0 0 24 24"><path d="M8 8l-4 4 4 4"/><path d="M16 8l4 4-4 4"/><path d="M13.5 6l-3 12"/></symbol>
+  <symbol id="i-app" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/><path d="M7 13l2 2-2 2"/><path d="M12 17h4"/></symbol>
   <symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18h2"/></symbol>
   <symbol id="i-check-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z"/><path d="M9 12l2 2 4-4"/></symbol>
   <symbol id="i-min" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol>
@@ -36,7 +37,7 @@
 <header class="titlebar pywebview-drag-region">
   <div class="tb-title">HTML to EXE Builder</div>
   <div class="tb-controls">
-    <span class="tb-version" id="appVersion" title="Version">V2.6</span>
+    <span class="tb-version" id="appVersion" title="Version">V2.7</span>
     <button class="tb-btn" id="winMin" tabindex="-1" aria-label="Minimize"><svg class="i"><use href="#i-min"/></svg></button>
     <button class="tb-btn" id="winMax" tabindex="-1" aria-label="Maximize or restore"><svg class="i"><use href="#i-max"/></svg></button>
     <button class="tb-btn tb-close" id="winClose" tabindex="-1" aria-label="Close"><svg class="i"><use href="#i-close"/></svg></button>
@@ -55,6 +56,7 @@
     </div>
     <button class="nav" data-view="dashboard" aria-label="Dashboard" title="Dashboard"><svg class="i"><use href="#i-grid"/></svg><span>Dashboard</span></button>
     <button class="nav" data-view="build" aria-label="Website to EXE" title="Website to EXE"><svg class="i"><use href="#i-build"/></svg><span>Website to EXE</span></button>
+    <button class="nav" data-view="source" aria-label="Source to EXE" title="Source to EXE"><svg class="i"><use href="#i-app"/></svg><span>Source to EXE</span></button>
     <button class="nav" data-view="projects" aria-label="Projects" title="Projects"><svg class="i"><use href="#i-list"/></svg><span>Projects</span><span class="count" id="projCount" hidden></span></button>
     <p class="rail-label">More</p>
     <button class="nav" data-view="python" aria-label="Python to EXE" title="Python to EXE"><svg class="i"><use href="#i-code"/></svg><span>Python to EXE</span></button>
@@ -171,7 +173,7 @@
           <p class="env-warn" id="rEnvWarn" role="note" hidden></p>
         </section>
 
-        <section class="env tauri" id="rTauri" aria-labelledby="h-tauri" hidden></section>
+        <section class="env tauri" id="rSource" hidden></section>
 
         <form class="settings" id="bForm" novalidate>
           <div class="field">
@@ -242,6 +244,69 @@
     </section>
 
     <!-- ============================== PYTHON ============================== -->
+    <section class="view" id="view-source" aria-labelledby="h-source" hidden>
+      <header class="view-head">
+        <h1 id="h-source" tabindex="-1">Source to EXE</h1>
+        <p class="lede">Turn the source code of a desktop app into a Windows installer: Tauri, Electron, .NET, Rust, Go, Flutter, Wails, or anything else with your own build command. Pick the top folder of the project.</p>
+      </header>
+
+      <div class="stage" data-stage="choose">
+        <div class="slot">
+          <button class="btn btn-primary" id="sBrowse" type="button"><svg class="i"><use href="#i-folder"/></svg>Browse for folder</button>
+          <div class="slot-or" aria-hidden="true">or</div>
+          <form class="path-form" id="sPathForm" autocomplete="off">
+            <label class="sr" for="sPath">Folder path</label>
+            <input id="sPath" type="text" spellcheck="false" placeholder="Paste a folder path, press Enter">
+            <button class="btn" type="submit">Use path</button>
+          </form>
+        </div>
+        <p class="msg" id="sMsg" role="status"></p>
+      </div>
+
+      <div class="stage" data-stage="ready" hidden>
+        <div class="folder-row">
+          <svg class="i"><use href="#i-folder"/></svg>
+          <span class="path" id="sShown"></span>
+          <button class="link" id="sChange" type="button">Change folder</button>
+        </div>
+        <div class="field" id="sPickWrap" hidden><label for="sPick">App to build</label><select id="sPick"></select></div>
+        <div class="detect" id="sDetect" aria-live="polite"></div>
+        <ul class="notes" id="sNotes"></ul>
+        <div class="settings" id="sForm">
+          <div id="sCommandWrap" hidden>
+            <div class="field"><label for="sCommand">Build command</label><input id="sCommand" type="text" spellcheck="false" placeholder="For example: npm run dist"></div>
+            <div class="two">
+              <div class="field"><label for="sOutput">Folder the build makes</label><input id="sOutput" type="text" spellcheck="false" placeholder="For example: dist/win-unpacked"></div>
+              <div class="field"><label for="sProgram">Program to start <span class="opt">optional</span></label><input id="sProgram" type="text" spellcheck="false" placeholder="MyApp.exe"></div>
+            </div>
+          </div>
+          <div class="field">
+            <label for="sName">App name</label>
+            <input id="sName" type="text" maxlength="60" spellcheck="false">
+          </div>
+          <div class="two">
+            <div class="field"><label for="sVersion">Version</label><input id="sVersion" type="text" maxlength="20" spellcheck="false"></div>
+            <div class="field" id="sPublisherWrap"><label for="sPublisher">Publisher <span class="opt">optional</span></label><input id="sPublisher" type="text" maxlength="80"></div>
+          </div>
+          <div class="field" id="sIconWrap">
+            <label for="sIcon">Icon <span class="opt">optional</span></label>
+            <div class="icon-pick">
+              <img id="sIconPrev" alt="" hidden>
+              <svg class="i cube" id="sCube" aria-hidden="true"><use href="#i-cube"/></svg>
+              <label class="btn" for="sIcon">Choose PNG or ICO</label>
+              <input type="file" id="sIcon" accept=".png,.ico" class="sr">
+              <span class="help" id="sIconName">Default icon</span>
+              <button class="link" type="button" id="sFavicon" hidden>Use the favicon</button>
+              <button class="link" type="button" id="sIconClear" hidden>Remove</button>
+            </div>
+          </div>
+        </div>
+        <section class="env tauri" id="sPlan"></section>
+      </div>
+
+      <div class="stage" data-stage="job" hidden></div>
+    </section>
+
     <section class="view" id="view-python" aria-labelledby="h-python" hidden>
       <header class="view-head">
         <h1 id="h-python" tabindex="-1">Python to EXE</h1>

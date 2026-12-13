@@ -328,12 +328,13 @@ def version_info_text(name, version, publisher, exe_name):
 
 
 def build_spec(entry_path, project_dir, exe_name, datas, hidden_imports, console, icon, single_file, optimize,
-               uac_admin=False, version_file=None, runtime_hooks=()):
+               uac_admin=False, version_file=None, runtime_hooks=(),
+               excluded_modules=()):
     """Return the text of a PyInstaller .spec file (all values go through ``repr``)."""
     common = (
         f"a = Analysis(\n    [{entry_path!r}],\n    pathex=[{project_dir!r}],\n    binaries=[],\n"
         f"    datas={[(s, d) for s, d in datas]!r},\n    hiddenimports={list(hidden_imports)!r},\n"
-        f"    hookspath=[],\n    hooksconfig={{}},\n    runtime_hooks={list(runtime_hooks)!r},\n    excludes=[],\n"
+        f"    hookspath=[],\n    hooksconfig={{}},\n    runtime_hooks={list(runtime_hooks)!r},\n    excludes={list(excluded_modules)!r},\n"
         f"    noarchive=False,\n    optimize={2 if optimize else -1},\n)\npyz = PYZ(a.pure)\n"
     )
     extras = ''
@@ -553,7 +554,8 @@ def convert(data):
         spec_path = os.path.join(build_dir, f'{exe_name}.spec')
         with open(spec_path, 'w', encoding='utf-8') as fh:
             fh.write(build_spec(os.path.join(folder, entry), folder, exe_name, datas, hidden, not hide_console,
-                                icon, single_file, optimize, uac_admin, version_file, hooks))
+                                icon, single_file, optimize, uac_admin, version_file, hooks,
+                                data.get('excludeModules') or ()))
         print(f'Spec file: {spec_path}')
 
         app_out = os.path.join(build_dir, 'dist') if as_installer else output_dir

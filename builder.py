@@ -27,7 +27,7 @@ if sys.stderr and hasattr(sys.stderr, 'reconfigure'):
 
 from h2e import dashboard, iconfinder, jobs, python_builder, syscheck, templates  # noqa: E402
 from h2e import secrets as envsecrets  # noqa: E402
-from h2e import tauri_builder  # noqa: E402
+from h2e import source_builder  # noqa: E402
 from h2e import workspace  # noqa: E402
 from h2e.analyzer import ProjectAnalyzer, walk_project  # noqa: E402
 from h2e.android_builder import AndroidBuilder  # noqa: E402
@@ -165,7 +165,7 @@ class BuilderHTTPHandler(SimpleHTTPRequestHandler):
     
     query = {}
 
-    ASYNC_ENDPOINTS = ('build-project', 'convert-python-to-exe', 'build-android', 'build-tauri')
+    ASYNC_ENDPOINTS = ('build-project', 'convert-python-to-exe', 'build-android', 'build-source')
 
     def _start_async(self, endpoint, body):
         """Run a long endpoint as a background job and return its id."""
@@ -515,17 +515,21 @@ class BuilderHTTPHandler(SimpleHTTPRequestHandler):
                 except ValueError as exc:
                     self.send_json({'error': str(exc)}, 400)
 
-            elif endpoint in ('analyze-tauri', 'build-tauri') and method == 'POST':
+            elif endpoint in ('analyze-source', 'build-source') and method == 'POST':
                 data = json.loads(body) if body else {}
                 folder = str(data.get('folderPath', ''))
                 if not folder or not os.path.isdir(folder):
-                    self.send_json({'success': False, 'error': 'Invalid folder path'}, 400)
-                elif not tauri_builder.is_tauri(folder):
-                    self.send_json({'success': True, 'tauri': False})
-                elif endpoint == 'analyze-tauri':
-                    self.send_json({'success': True, 'tauri': True, **tauri_builder.plan(os.path.abspath(folder))})
+                    self.send_json({'success': False, 'error': 'That folder does not exist. Check the path and try again.'}, 400)
+                elif endpoint == 'analyze-source':
+                    apps = []
+                    for app in source_builder.find_apps(folder) + [source_builder.custom(folder)]:
+                        try:
+                            apps.append(source_builder.plan(app))
+                        except (OSError, ValueError) as exc:
+                            apps.append({**app, 'problems': [f'Could not read this app: {exc}']})
+                    self.send_json({'success': True, 'folder': os.path.abspath(folder), 'apps': apps})
                 else:
-                    result = tauri_builder.build(folder, data.get('exclude') or [])
+                    result = source_builder.build(folder, str(data.get('kind', '')), data.get('exclude') or [], options=data)
                     self.send_json(result, 200 if result['success'] else 500)
 
             elif endpoint == 'env-scan' and method == 'POST':

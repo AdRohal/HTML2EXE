@@ -4,13 +4,17 @@ Packing only the web files would drop the back end, so these projects are built 
 Tauri CLI, in the project folder (that also reuses the compiled Rust cache). Only what the app compiles
 in is shipped: the built front end, the Rust program and the files listed in bundle.resources.
 """
+import base64
+import glob
 import hashlib
+import io
 import json
 import os
+import re
 import shutil
 import tempfile
 
-from h2e import jobs
+from h2e import iconfinder, jobs
 
 NEVER_SHIPPED = 'not part of the app'
 SKIP_SIZE = {'node_modules', 'target', '.git'}
@@ -26,11 +30,179 @@ def is_tauri(folder):
 
 
 def _conf(folder):
-    with open(_conf_path(folder), encoding='utf-8') as f:
+    with open(_conf_path(folder), encoding='utf-8-sig') as f:
         return json.load(f)
 
 
-def _size(path):
+def _bundle(conf):
+    """Tauri 2 keeps these at the top level, Tauri 1 under "tauri"."""
+    return conf.get('bundle') or conf.get('tauri', {}).get('bundle') or {}
+
+
+def _json(path):
+    try:
+        with open(path, encoding='utf-8-sig') as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def _read(path):
+    try:
+        with open(path, encoding='utf-8', errors='replace') as f:
+            return f.read()
+    except OSError:
+        return ''
+
+
+def product(folder):
+    """(name, version) of the app; a broken config still gives a usable name."""
+    conf = _json(_conf_path(folder))
+    package = conf.get('package', {})
+    version = str(conf.get('version') or package.get('version') or '')
+    if version.endswith('.json'):
+        version = str(_json(os.path.join(folder, 'src-tauri', version)).get('version', ''))
+    return conf.get('productName') or package.get('productName') or os.path.basename(folder), version
+
+
+def _up(folder):
+    """The folder and its parents, nearest first."""
+    while True:
+        yield folder
+        parent = os.path.dirname(folder)
+        if parent == folder:
+            return
+        folder = parent
+
+
+def workspace_root(folder):
+    """Where the dependencies are installed: the monorepo root, or the app folder itself."""
+    for here in _up(os.path.abspath(folder)):
+        if os.path.isfile(os.path.join(here, 'pnpm-workspace.yaml')) or _json(os.path.join(here, 'package.json')).get('workspaces'):
+            return here
+        if os.path.isdir(os.path.join(here, '.git')):
+            break
+    return os.path.abspath(folder)
+
+
+def install_command(root):
+    """The project's own package manager, so its lock file is respected."""
+    declared = str(_json(os.path.join(root, 'package.json')).get('packageManager', ''))
+    for name, lock in (('pnpm', 'pnpm-lock.yaml'), ('yarn', 'yarn.lock'), ('bun', 'bun.lockb'), ('bun', 'bun.lock')):
+        if declared.startswith(name) or os.path.isfile(os.path.join(root, lock)):
+            return [name, 'install'] if name == 'bun' or shutil.which(name) else ['corepack', name, 'install']
+    return ['npm', 'install']
+
+
+def missing_resources(folder):
+    """Files the app says it installs beside itself that are not there (patterns are left to Tauri)."""
+    resources = _bundle(_json(_conf_path(folder))).get('resources') or []
+    base = os.path.join(folder, 'src-tauri')
+    return [r for r in resources if not any(c in r for c in '*?[') and not os.path.exists(os.path.join(base, r))]
+
+
+def front_end(folder):
+    deps = {}
+    pkg = _json(os.path.join(folder, 'package.json'))
+    for key in ('dependencies', 'devDependencies'):
+        deps.update(pkg.get(key, {}))
+    for dep, label in (('next', 'Next.js'), ('nuxt', 'Nuxt'), ('@sveltejs/kit', 'SvelteKit'), ('svelte', 'Svelte'),
+                       ('@angular/core', 'Angular'), ('solid-js', 'Solid'), ('vue', 'Vue'), ('react', 'React')):
+        if dep in deps:
+            return label
+    return 'Web'
+
+
+def hide_user_paths(env, folder, root):
+    """Keep this PC's user name out of the shipped program, unless the project sets its own flags."""
+    own = any('rustflags' in _read(os.path.join(here, '.cargo', name))
+              for here in _up(folder) if here != os.path.expanduser('~') for name in ('config', 'config.toml'))
+    home = os.path.expanduser('~')
+    if not own:
+        env.setdefault('RUSTFLAGS', f'--remap-path-prefix={home}=~ --remap-path-prefix={root}=src')
+    trim = ' '.join(f'/d1trimfile:{p}\\' for p in dict.fromkeys((home, _short(home))))
+    env.setdefault('CFLAGS', trim)
+    env.setdefault('CXXFLAGS', trim)
+
+
+def mismatch_warning(log):
+    """The project's Rust and JavaScript Tauri packages differ: say which, and what would line them up."""
+    pairs = re.findall(r'^\s*(\S+) \(v([\d.]+)\) : (\S+) \(v([\d.]+)\)', log, re.M)
+    wanted = dict.fromkeys(f'{js}@~{".".join(rust_v.split(".")[:2])}' for _, rust_v, js, _ in pairs)
+    return ('Built although the Rust and JavaScript Tauri packages are on different versions. Test the app; '
+            'if a feature fails, update: ' + ' '.join(wanted))
+
+
+FAVICONS = ('public/favicon.png', 'public/favicon.ico', 'public/apple-touch-icon.png', 'favicon.png', 'favicon.ico',
+            'public/logo.png')
+
+
+def _picture(folder, names):
+    """The first of ``names`` that opens as an image, as {relative, dataUri}."""
+    for rel in names:
+        path = os.path.normpath(os.path.join(folder, rel))
+        if os.path.isfile(path):
+            try:
+                return {'relative': os.path.relpath(path, folder).replace('\\', '/'), 'dataUri': iconfinder._preview(path)}
+            except Exception:  # noqa: BLE001 - not an image Pillow can read
+                pass
+    return None
+
+
+def app_icon(folder):
+    """The icon the app already builds with."""
+    listed = _bundle(_json(_conf_path(folder))).get('icon') or []
+    listed = sorted((n for n in listed if n.lower().endswith(('.png', '.ico'))), key=lambda n: ('128x128@2x' not in n, n))
+    return _picture(folder, ['src-tauri/' + n for n in ['icons/icon.png'] + listed + ['icons/icon.ico']])
+
+
+def clean_options(options):
+    """Name, version, publisher and icon chosen for this build; raises ValueError when one cannot be used."""
+    out = {k: str((options or {}).get(k) or '').strip() for k in ('name', 'version', 'publisher', 'iconData')}
+    if out['name'] and (len(out['name']) > 60 or re.search(r'[\\/:*?"<>|]', out['name']) or not out['name'].strip('. ')):
+        raise ValueError('The name cannot contain / \\ : * ? " < > | and is at most 60 characters.')
+    if out['version'] and not re.fullmatch(r'\d+\.\d+\.\d+([-+][0-9A-Za-z.-]+)?', out['version']):
+        raise ValueError('The version needs three numbers, like 1.0.0.')
+    if len(out['publisher']) > 80:
+        raise ValueError('The publisher name is at most 80 characters.')
+    return out
+
+
+def write_icon(data_uri, work):
+    """The chosen picture as the .ico and .png files Tauri needs."""
+    from PIL import Image
+    try:
+        raw = base64.b64decode(data_uri.split(',', 1)[1])
+        with Image.open(io.BytesIO(raw)) as img:
+            if img.format == 'ICO':
+                img.size = max(img.info.get('sizes') or {img.size}, key=lambda size: size[0])
+                img.load()
+            picture = img.convert('RGBA')
+    except Exception as exc:  # noqa: BLE001
+        raise ValueError('The icon file could not be read. Use a PNG or ICO image.') from exc
+    side = min(max(max(picture.size), 256), 512)
+    picture.thumbnail((side, side), Image.LANCZOS)
+    scale = side / max(picture.size)
+    picture = picture.resize((round(picture.width * scale), round(picture.height * scale)), Image.LANCZOS)
+    square = Image.new('RGBA', (side, side), (0, 0, 0, 0))
+    square.paste(picture, ((side - picture.width) // 2, (side - picture.height) // 2))
+    ico, png = os.path.join(work, 'icon.ico'), os.path.join(work, 'icon.png')
+    square.save(ico, format='ICO', sizes=[(n, n) for n in (256, 128, 64, 48, 32, 16)])
+    square.save(png, format='PNG')
+    return ico, png
+
+
+def tauri_cli(folder):
+    """The project's own Tauri CLI, else a globally installed cargo-tauri."""
+    npx = shutil.which('npx.cmd') or shutil.which('npx')
+    local = any(os.path.isfile(os.path.join(here, 'node_modules', '.bin', 'tauri' + ('.cmd' if os.name == 'nt' else '')))
+                for here in _up(folder))
+    if npx and local:
+        return [npx, 'tauri']
+    return ['cargo', 'tauri'] if shutil.which('cargo-tauri') else []
+
+
+def size(path):
     if os.path.isfile(path):
         return os.path.getsize(path)
     total = 0
@@ -54,8 +226,18 @@ def license_file(folder):
 
 def plan(folder):
     """What would be shipped, what the owner may leave out, and what never goes in."""
-    conf = _conf(folder)
-    bundle = conf.get('bundle', {})
+    bundle = _bundle(_conf(folder))
+    app_name, version = product(folder)
+    root = workspace_root(folder)
+    problems = []
+    if not shutil.which('cargo'):
+        problems.append('Rust (cargo) is not installed.')
+    missing = missing_resources(folder)
+    if missing:
+        problems.append('Files the app installs are missing: ' + ', '.join(missing) + '. Build or restore them first.')
+    install = ''
+    if os.path.isfile(os.path.join(folder, 'package.json')) and not os.path.isdir(os.path.join(root, 'node_modules')):
+        install = ' '.join(install_command(root))
     public = os.path.join(folder, 'public')
     optional, dropped = [], []
     trims = ''
@@ -72,16 +254,22 @@ def plan(folder):
                 continue
             entries = [(name, path)]
             # one level deeper for large folders, so one heavy model can be left out on its own
-            if os.path.isdir(path) and _size(path) >= BIG:
+            if os.path.isdir(path) and size(path) >= BIG:
                 entries = [(f'{name}/{n}', os.path.join(path, n)) for n in sorted(os.listdir(path))]
             for rel, full in entries:
-                optional.append({'path': 'public/' + rel, 'bytes': _size(full)})
+                optional.append({'path': 'public/' + rel, 'bytes': size(full)})
     never = [n for n in sorted(os.listdir(folder))
              if os.path.isdir(os.path.join(folder, n)) and n not in ('src', 'src-tauri', 'public', 'node_modules')]
     resources = bundle.get('resources', [])
     return {
-        'name': conf.get('productName') or os.path.basename(folder),
-        'version': conf.get('version', ''),
+        'name': app_name,
+        'publisher': bundle.get('publisher', ''),
+        'appIcon': app_icon(folder),
+        'favicon': _picture(folder, FAVICONS),
+        'version': version,
+        'frontEnd': front_end(folder),
+        'problems': problems,
+        'install': install,
         'license': os.path.basename(license_file(folder)) or ('set in tauri.conf.json' if bundle.get('licenseFile') else ''),
         'ownBranding': bool(bundle.get('windows', {}).get('nsis')),
         'optional': sorted(optional, key=lambda e: -e['bytes']),
@@ -112,11 +300,11 @@ def safe_excludes(folder, excluded):
     return out
 
 
-def brand_colour(folder):
+def brand_colour(folder, chosen=''):
     """The strongest saturated colour of the app icon, or None."""
     try:
         from PIL import Image
-        for rel in ('src-tauri/icons/icon.png', 'src-tauri/icons/128x128.png', 'public/logo.png'):
+        for rel in ([chosen] if chosen else ['src-tauri/icons/icon.png', 'src-tauri/icons/128x128.png', 'public/logo.png']):
             path = os.path.join(folder, rel)
             if os.path.isfile(path):
                 with Image.open(path) as img:
@@ -133,10 +321,10 @@ def brand_colour(folder):
     return None
 
 
-def _artwork(folder, work):
+def _artwork(folder, work, chosen=''):
     """Installer header and side images: dark ground, the logo, a bar in the logo's colour."""
-    colour = brand_colour(folder)
-    icon = os.path.join(folder, 'src-tauri', 'icons', 'icon.png')
+    colour = brand_colour(folder, chosen)
+    icon = chosen or os.path.join(folder, 'src-tauri', 'icons', 'icon.png')
     if not colour or not os.path.isfile(icon):
         return {}
     from PIL import Image, ImageDraw
@@ -154,35 +342,73 @@ def _artwork(folder, work):
     return out
 
 
-def build_config(folder, work):
-    """Settings added on top of the project's own; the project's installer choices always win."""
-    bundle = _conf(folder).get('bundle', {})
-    add = {}
+def build_config(folder, work, options=None):
+    """Settings added on top of the project's own for this build; the project's files are not edited."""
+    options = options or {}
+    conf = _conf(folder)
+    old = 'package' in conf or 'tauri' in conf  # Tauri 1 layout
+    bundle = _bundle(conf)
+    add, top, nsis = {}, {}, {}
     lic = license_file(folder)
     if lic and not bundle.get('licenseFile'):
         add['licenseFile'] = lic
+    if options.get('publisher'):
+        add['publisher'] = options['publisher']
+    png = ''
+    if options.get('iconData'):
+        ico, png = write_icon(options['iconData'], work)
+        add['icon'] = [png, ico]
+        nsis['installerIcon'] = ico
+    elif not bundle.get('windows', {}).get('nsis', {}).get('installerIcon'):
+        # without this the Setup file gets the generic installer icon, not the app's
+        own = os.path.join(folder, 'src-tauri', 'icons', 'icon.ico')
+        if os.path.isfile(own):
+            nsis['installerIcon'] = own
     if not bundle.get('windows', {}).get('nsis'):
-        art = _artwork(folder, work)
-        if art:
-            add['windows'] = {'nsis': art}
-    return {'bundle': add} if add else {}
+        nsis.update(_artwork(folder, work, png))
+    if nsis:
+        add['windows'] = {'nsis': nsis}
+    if options.get('name'):
+        top['productName'] = options['name']
+    if options.get('version'):
+        top['version'] = options['version']
+    out = {'package': top} if old and top else dict(top)
+    if add:
+        out.update({'tauri': {'bundle': add}} if old else {'bundle': add})
+    return out
 
 
-def build(folder, excluded=None, out_dir=''):
+def build(folder, excluded=None, out_dir='', options=None):
     """Build the NSIS installer and copy it (with its SHA-256) to out_dir, replacing the old one."""
     folder = os.path.abspath(folder)
-    npx = shutil.which('npx.cmd') or shutil.which('npx')
-    if not npx or not shutil.which('cargo'):
-        return {'success': False, 'error': 'A Tauri build needs Node.js and Rust (cargo). Install both, then try again.'}
-    if not os.path.isdir(os.path.join(folder, 'node_modules')):
-        return {'success': False, 'error': 'Run "npm install" in the project first.'}
+    if not shutil.which('cargo'):
+        return {'success': False, 'error': 'A Tauri build needs Rust (cargo). Install it, then try again.'}
+    try:
+        options = clean_options(options)
+    except ValueError as exc:
+        return {'success': False, 'error': str(exc)}
+    missing = missing_resources(folder)
+    if missing:
+        return {'success': False, 'error': 'Files the app installs are missing: ' + ', '.join(missing) + '.'}
+    root = workspace_root(folder)
+    manager = install_command(root)
+    if os.path.isfile(os.path.join(folder, 'package.json')) and not os.path.isdir(os.path.join(root, 'node_modules')):
+        exe = shutil.which(manager[0])
+        if not exe:
+            return {'success': False, 'error': f'This project needs {manager[0]}, which is not installed. Install Node.js first.'}
+        print('Installing the project dependencies first...')
+        if jobs.run([exe] + manager[1:], cwd=root, env={**os.environ, 'COREPACK_ENABLE_DOWNLOAD_PROMPT': '0'}).returncode != 0:
+            return {'success': False, 'error': 'Installing the dependencies failed. The log shows the reason.'}
+    cli = tauri_cli(folder)
+    if not cli:
+        return {'success': False, 'error': 'No Tauri CLI found. Add @tauri-apps/cli to the project, or run "cargo install tauri-cli".'}
     # a bridge compiled before its source was changed would downgrade the expert on the user's PC
     experts = os.path.join(folder, 'mt5', 'Experts')
     if os.path.isdir(experts):
         for name in os.listdir(experts):
             if name.endswith('.mq5'):
                 ex5 = os.path.join(experts, name[:-4] + '.ex5')
-                if os.path.isfile(ex5) and os.path.getmtime(ex5) < os.path.getmtime(os.path.join(experts, name)) - 1800:
+                if os.path.isfile(ex5) and expert_is_stale(os.path.join(experts, name), ex5):
                     return {'success': False, 'error': f'{name[:-4]}.ex5 is older than {name}. Compile it in MetaEditor first.'}
     out_dir = out_dir or os.path.join(os.path.expanduser('~'), 'Downloads')
     work = tempfile.mkdtemp(prefix='h2e-tauri-')
@@ -193,24 +419,39 @@ def build(folder, excluded=None, out_dir=''):
             shutil.move(full, hold)
             aside.append((hold, full))
             print(f'Left out of this build: {os.path.relpath(full, folder)}')
-        cmd = [npx, 'tauri', 'build', '--bundles', 'nsis']
-        extra = build_config(folder, work)
+        cmd = cli + ['build', '--bundles', 'nsis']
+        try:
+            extra = build_config(folder, work, options)
+        except ValueError as exc:
+            return {'success': False, 'error': str(exc)}
         if extra:
             path = os.path.join(work, 'h2e.conf.json')
             with open(path, 'w', encoding='utf-8') as f:
                 json.dump(extra, f)
             cmd += ['--config', path]
         env = dict(os.environ)
-        home = os.path.expanduser('~')
-        # keep this PC's user name out of the shipped program
-        env.setdefault('RUSTFLAGS', f'--remap-path-prefix={home}=~ --remap-path-prefix={folder}=src')
-        trim = ' '.join(f'/d1trimfile:{p}\\' for p in dict.fromkeys((home, _short(home))))
-        env.setdefault('CFLAGS', trim)
-        env.setdefault('CXXFLAGS', trim)
-        print('$ npx tauri build (a first build can take 15 minutes or more)')
-        nsis = os.path.join(folder, 'src-tauri', 'target', 'release', 'bundle', 'nsis')
+        env['COREPACK_ENABLE_DOWNLOAD_PROMPT'] = '0'
+        hide_user_paths(env, folder, root)
+        # a project may call "pnpm" or "yarn" in its build step without having it on PATH
+        corepack = shutil.which('corepack')
+        if corepack and manager[0] == 'corepack':
+            shims = os.path.join(work, 'shims')
+            os.makedirs(shims)
+            jobs.run([corepack, 'enable', '--install-directory', shims, manager[1]], env=env)
+            env['PATH'] = shims + os.pathsep + env.get('PATH', '')
+        print('A first build can take 15 minutes or more.')
+        # a Cargo workspace builds into its own root, not into src-tauri
+        from h2e.source_builder import cargo_metadata
+        target = cargo_metadata(os.path.join(folder, 'src-tauri'))['target_directory']
+        nsis = os.path.join(target, 'release', 'bundle', 'nsis')
         before = {n: os.path.getmtime(os.path.join(nsis, n)) for n in os.listdir(nsis)} if os.path.isdir(nsis) else {}
         res = jobs.run(cmd, cwd=folder, env=env)
+        warnings = []
+        if res.returncode != 0 and 'version mismatched Tauri packages' in res.stdout:
+            warnings.append(mismatch_warning(res.stdout))
+            print(warnings[0])
+            print('Building anyway. Tauri prints the same list again, marked Error; that is expected here.')
+            res = jobs.run(cmd + ['--ignore-version-mismatches'], cwd=folder, env=env)
         if res.returncode != 0:
             return {'success': False, 'error': 'The Tauri build failed. The log shows the reason.'}
         made = [os.path.join(nsis, n) for n in os.listdir(nsis)
@@ -218,8 +459,9 @@ def build(folder, excluded=None, out_dir=''):
         if not made:
             return {'success': False, 'error': 'The build finished but produced no new installer.'}
         setup = max(made, key=os.path.getmtime)
-        conf = _conf(folder)
-        name = f"{conf.get('productName', 'App').replace(' ', '-')}-{conf.get('version', '1.0.0')}-setup.exe"
+        product_name, version = product(folder)
+        product_name, version = options['name'] or product_name, options['version'] or version
+        name = f"{product_name.replace(' ', '-')}-{version or '1.0.0'}-setup.exe"
         os.makedirs(out_dir, exist_ok=True)
         dest = os.path.join(out_dir, name)
         shutil.copy2(setup, dest)
@@ -230,7 +472,7 @@ def build(folder, excluded=None, out_dir=''):
         with open(dest + '.sha256', 'w', newline='\n') as f:
             f.write(f'{digest.hexdigest()}  {name}\n')
         print(f'Installer ready: {dest}')
-        return {'success': True, 'path': dest, 'folder': out_dir, 'bytes': os.path.getsize(dest)}
+        return {'success': True, 'path': dest, 'folder': out_dir, 'bytes': os.path.getsize(dest), 'warnings': warnings}
     finally:
         for hold, full in aside:
             shutil.move(hold, full)

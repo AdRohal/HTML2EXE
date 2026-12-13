@@ -27,6 +27,7 @@ HTML2EXE is a desktop app. You pick a folder, it works out what is inside, and i
 |---|---|---|---|
 | **Website to EXE** | A website or web app: plain HTML, React, Vue, Svelte, Astro, Next.js, Nuxt, Angular, Gatsby, SvelteKit, a Node project with a build script. PHP and Laravel (experimental) | A portable `.exe` or an installer. People who run it need nothing installed | Ready |
 | **Python to EXE** | A Python script or project folder | A portable `.exe` / folder, or an installer | Ready |
+| **Source to EXE** | The source code of a desktop app (Tauri, Electron, .NET, Rust, Go, Flutter, Wails, or your own build command), also inside a monorepo | An installer (a folder with the program for plain Rust) | Ready |
 | **Website to Android (APK)** | A web project | An installable `.apk` (using Capacitor) | **Under work (beta)** |
 
 Everything runs on your PC. Nothing is uploaded anywhere.
@@ -35,7 +36,7 @@ Everything runs on your PC. Nothing is uploaded anywhere.
 
 ## Download and install
 
-1. Open the [**Releases**](https://github.com/AdRohal/HTML2EXE/releases) page and download `HTML2EXE-Installer-V2.5.exe`.
+1. Open the [**Releases**](https://github.com/AdRohal/HTML2EXE/releases) page and download `HTML2EXE-Installer-V2.7.exe`.
 2. Run it. The wizard shows the license, then asks where to install:
    - **Only for me** (recommended): no administrator permission needed.
    - **For all users of this PC**: Windows asks for administrator permission and it installs to `Program Files`.
@@ -49,7 +50,7 @@ Everything runs on your PC. Nothing is uploaded anywhere.
 
 To remove it: Windows **Settings > Apps**, or run `HTML2EXE.exe --uninstall`.
 
-> **Check your download (optional).** Each release has a `.sha256` file. In PowerShell: `Get-FileHash .\HTML2EXE-Installer-V2.5.exe -Algorithm SHA256`, then compare it with the file.
+> **Check your download (optional).** Each release has a `.sha256` file. In PowerShell: `Get-FileHash .\HTML2EXE-Installer-V2.7.exe -Algorithm SHA256`, then compare it with the file.
 >
 > **SmartScreen.** The installer is not code-signed, so Windows may say "unknown publisher". Choose *More info > Run anyway*. Signing needs a paid certificate.
 
@@ -60,6 +61,7 @@ To remove it: Windows **Settings > Apps**, or run `HTML2EXE.exe --uninstall`.
 | Run HTML2EXE | Windows 10 or 11 (64-bit) and the WebView2 runtime (already on current Windows) |
 | Build apps | **Python 3.10+** (tested on 3.12) with `pip install pyinstaller pywebview Pillow cryptography`, because HTML2EXE packages with PyInstaller. The **System check** page shows what is missing |
 | Build React, Vue, Next.js... | **Node.js 18+** |
+| Use Source to EXE | The tools of your project: Rust, Node.js, .NET SDK, Go, Flutter... and Inno Setup 6 for installers of Electron, .NET and own-command projects |
 | Make nicer installers (optional) | [Inno Setup 6](https://jrsoftware.org/isdl.php). Without it the built-in installer is used |
 | Build Android apps (beta) | JDK 17+, Android SDK, Node.js |
 | Run the apps you make | Nothing |
@@ -89,13 +91,25 @@ Pick the project folder (or paste its path). HTML2EXE detects the framework, bui
 - Options that only matter to developers carry a **For developers** tag, and the safe defaults carry **Recommended for production**.
 - A `.env` file is never bundled.
 
-### 3. Projects and Dashboard
+### 3. Source to EXE
+
+For desktop apps that have their own back end. Website to EXE would only pack the interface, so it sends these projects here.
+
+- Pick the top folder. The app is found inside it (`src-tauri` in the root or in a monorepo such as `apps/desktop`), and if there are several you choose one.
+- **Tauri** apps are built with the project's own Tauri CLI: interface, Rust back end, bundled resources. Missing dependencies are installed first with the project's package manager.
+- **Rust** programs are built with `cargo build --release`; `assets`, `resources`, `static`, `templates` and `config` folders are copied next to the program.
+- You can set the app name, version, publisher and icon for the build (the app's own icon, its favicon, or your PNG or ICO). The project's files are not changed.
+- **Electron, .NET, Wails, Flutter, Go, CMake**: the build command and output folder are filled in and can be edited. The result is wrapped in an installer (needs Inno Setup; otherwise you get a zip).
+- **Anything else**: choose *Something else*, type the command that builds your project and the folder it makes.
+- The tools of your project's language must be installed on your PC (Node.js, .NET SDK, Rust, Go, Flutter...).
+
+### 4. Projects and Dashboard
 
 Every build is remembered. **Projects** lets you rebuild after changing your code, open the folder or delete the project. The **Dashboard** shows your numbers (projects, built apps, average size) and your latest builds.
 
 <img src="./docs/images/projects.png" alt="Projects" width="860">
 
-### 4. System check
+### 5. System check
 
 Shows which tools this PC has (Python, PyInstaller, Node.js, Inno Setup, WebView2, Java, Android SDK), what each one unlocks, and links to get what is missing.
 
@@ -191,7 +205,9 @@ docs/                 roadmap and screenshots
 
 | Version | Highlights |
 |---|---|
-| **V2.5** (current) | New dashboard, Website to EXE and Python to EXE redesigned, portable or installer for both, Next.js server mode with encrypted `.env`, automatic icon detection, branded installer with license, per-user or all-users install |
+| **V2.7** (current) | **Source to EXE**: installers from the source code of Tauri, Electron, .NET and Rust apps or your own build command (Go, Flutter, Wails and CMake are experimental); monorepos; your own name, version, publisher and icon |
+| **V2.6** | Tauri projects built as one installer, with their Rust back end |
+| **V2.5** | New dashboard, Website to EXE and Python to EXE redesigned, portable or installer for both, Next.js server mode with encrypted `.env`, automatic icon detection, branded installer with license, per-user or all-users install |
 
 All versions are on the [Releases](https://github.com/AdRohal/HTML2EXE/releases) page. Planned work is in the [roadmap](./docs/ROADMAP.md).
 

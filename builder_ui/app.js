@@ -69,7 +69,7 @@ function readFileAsDataURL(file) {
 }
 
 /* ------------------------------------------------------------------ router */
-const VIEWS = ['dashboard', 'build', 'projects', 'python', 'android', 'system'];
+const VIEWS = ['dashboard', 'build', 'projects', 'source', 'python', 'android', 'system'];
 function go(view, { focus = true } = {}) {
   if (!VIEWS.includes(view)) view = 'dashboard';
   S.view = view;
@@ -247,51 +247,149 @@ function nodeMissing() {
   return !!c && !c.ok;
 }
 
-/* A Tauri app has a Rust back end: the normal web build would drop it, so it gets its own panel and build. */
 const mb = (n) => (n / 1048576).toFixed(n < 10485760 ? 1 : 0) + ' MB';
-async function tauriPanel(folder) {
-  const box = $('#rTauri'), form = $('#bForm');
+
+const kindName = (a) => a.kind === 'tauri' ? 'Tauri desktop app' : a.kind === 'rust' ? 'Rust program' : a.kind === 'custom' ? a.label : a.label + ' app';
+
+/* A desktop app has its own back end: a web-only build would drop it, so Website to EXE hands it over. */
+async function sourceRedirect(folder) {
+  const box = $('#rSource'), form = $('#bForm');
   box.hidden = true; form.hidden = false;
-  const p = await api('analyze-tauri', { folderPath: folder });
-  if (!p.tauri || B.folder !== folder) return;
+  const r = await api('analyze-source', { folderPath: folder });
+  if (B.folder !== folder) return;
+  // a Rust helper tool deep inside a web project must not take the website away
+  const app = (r.apps || []).find((a) => a.kind === 'tauri' || (!a.rel && ['rust', 'electron', 'wails', 'flutter'].includes(a.kind)));
+  if (!app) return;
   form.hidden = true; box.hidden = false;
-  const ticks = p.optional.map((e) => h('li', {}, h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: 'checked', value: e.path }), h('span', {}, h('b', { text: e.path }), h('small', { text: mb(e.bytes) })))));
-  const go2 = h('button', { class: 'btn btn-primary', type: 'button', text: 'Build the installer' });
-  go2.addEventListener('click', () => {
-    const exclude = [...box.querySelectorAll('input[type=checkbox]')].filter((i) => !i.checked).map((i) => i.value);
-    runTauri(folder, exclude, p.name);
-  });
-  box.replaceChildren(...[
-    h('h2', { class: 'sec', id: 'h-tauri', text: 'Desktop app with a back end (Tauri)' }),
-    h('p', { class: 'help', text: `${p.name} ${p.version}: the front end in src and the Rust back end in src-tauri are built together into one installer. A web-only build would leave the back end out.` }),
-    h('p', { class: 'help', text: p.license ? `License shown by the installer: ${p.license}.` : 'No LICENSE file in the project, so the installer shows no license page.' }),
-    h('p', { class: 'help', text: p.ownBranding ? 'The installer uses the design already set in the project.' : 'Installer colours are taken from the app icon.' }),
-    h('p', { class: 'help', text: 'Packed into the app (untick to leave out of this build; nothing is deleted):' }),
-    h('ul', { class: 'env-list tauri-list' }, ticks),
-    h('p', { class: 'help', text: 'Never packed, nothing to untick: ' + (p.neverShipped.join(', ') || 'none') + '.' }),
-    p.resources.length ? h('p', { class: 'help', text: 'Extra files the project installs beside the app: ' + p.resources.map((r) => r.split('/').pop()).join(', ') + '.' }) : null,
-    p.droppedByBuild.length ? h('p', { class: 'help', text: 'Removed by the build step of this project: ' + p.droppedByBuild.join(', ') + '.' }) : null,
-    h('p', { class: 'help', text: 'The installer is saved in Downloads and replaces an older one with the same name.' }),
-    go2].filter(Boolean));
+  const kind = kindName(app);
+  $('#rDetect').replaceChildren(h('span', { class: 'chip chip-ink', text: kind }));
+  $('#rNotes').replaceChildren(); $('#rEnv').hidden = true; $('#rEnvInfo').hidden = true;
+  const open = h('button', { class: 'btn btn-primary', type: 'button', text: 'Open in Source to EXE' });
+  open.addEventListener('click', () => { go('source'); sourceAnalyse(folder); });
+  box.replaceChildren(
+    h('p', { class: 'help', text: `This is a ${kind}, not only a website. Building it here would leave its back end out.` }),
+    open);
 }
 
-function runTauri(folder, exclude, name) {
+/* ================================================================== SOURCE */
+const SRC = { apps: [], iconData: '', iconFile: '', auto: null, autoOff: false, fromFavicon: false };
+
+async function sourceAnalyse(path) {
+  if (B.busy) { toast('A build is still running. Wait for it to finish or cancel it first.', true); return; }
+  const msg = $('#sMsg');
+  path = clean(path);
+  msg.className = 'msg'; msg.textContent = '';
+  stage('source', 'choose');
+  if (!path) { msg.textContent = 'Choose a folder first.'; $('#sPath').focus(); return; }
+  $('#sPath').value = path;
+  msg.className = 'msg info'; msg.textContent = 'Looking for apps in the folder...';
+  const r = await api('analyze-source', { folderPath: path });
+  msg.className = 'msg'; msg.textContent = '';
+  if (!r.success) { msg.textContent = r.error || 'Could not read that folder.'; return; }
+  SRC.apps = r.apps;
+  $('#sShown').textContent = r.folder; $('#sShown').title = r.folder;
+  $('#sPick').replaceChildren(...r.apps.map((a, i) => h('option', { value: String(i), text: a.kind === 'custom' ? 'Something else: my own build command' : `${a.name} (${a.label || kindName(a)}${a.rel ? ', ' + a.rel : ''})` })));
+  $('#sPickWrap').hidden = r.apps.length < 2;
+  showApp(r.apps[0]);
+  stage('source', 'ready');
+  $('#main').scrollTop = 0;
+}
+
+function showApp(p) {
+  const tauri = p.kind === 'tauri', command = p.command !== undefined;
+  $('#sCommandWrap').hidden = !command;
+  $('#sCommand').value = p.command || ''; $('#sOutput').value = p.output || ''; $('#sProgram').value = '';
+  $('#sName').value = p.name; $('#sVersion').value = p.version || '1.0.0'; $('#sPublisher').value = p.publisher || '';
+  $$('#sForm input').forEach((i) => i.setAttribute('aria-invalid', 'false'));
+  $$('#sForm .err').forEach((e) => e.remove());
+  $('#sPublisherWrap').hidden = p.kind === 'rust'; $('#sIconWrap').hidden = p.kind === 'rust';
+  sIcon.reset();
+  SRC.auto = p.appIcon || p.favicon || null;
+  SRC.fromFavicon = !p.appIcon && !!p.favicon;           // a project without an app icon is given its favicon
+  $('#sFavicon').hidden = !(p.appIcon && p.favicon);
+  sIcon.paint();
+  $('#sDetect').replaceChildren(...[
+    h('span', { class: 'chip chip-ink', text: kindName(p) }),
+    h('span', { class: 'chip', text: `${p.name} ${p.version || ''}`.trim() }),
+    tauri && p.frontEnd && h('span', { class: 'chip', text: p.frontEnd + ' interface' }),
+    tauri && h('span', { class: 'chip', text: 'Rust back end' }),
+    p.rel && h('span', { class: 'chip', text: 'in ' + p.rel })].filter(Boolean));
+  const problems = p.problems || [];
+  $('#sNotes').replaceChildren(...problems.map((n) => h('li', { html: ico('warn') }, h('span', { text: n }))));
+  const help = (text) => h('p', { class: 'help', text });
+  const go2 = h('button', { class: 'btn btn-primary', type: 'button', text: tauri || (command && p.setup) ? 'Build the installer' : 'Build the app' });
+  go2.disabled = !command && problems.length > 0;   // a command can be corrected above
+  go2.addEventListener('click', () => {
+    const exclude = [...$('#sPlan').querySelectorAll('input[type=checkbox]')].filter((i) => !i.checked).map((i) => i.value);
+    const name = $('#sName').value.trim(), version = $('#sVersion').value.trim();
+    if (!name || BAD_NAME.test(name)) return fieldError($('#sName'), name ? 'The name cannot contain / \\ : * ? " < > |' : 'Give the app a name.');
+    if (!/^\d+\.\d+\.\d+([-+][0-9A-Za-z.-]+)?$/.test(version)) return fieldError($('#sVersion'), 'Use three numbers, like 1.0.0.');
+    const extra = command ? { command: $('#sCommand').value.trim(), output: $('#sOutput').value.trim(), program: $('#sProgram').value.trim(), project: p.project } : {};
+    if (command && !extra.command) return fieldError($('#sCommand'), 'Type the command that builds this project.');
+    if (command && !extra.output) return fieldError($('#sOutput'), 'Type the folder the build makes.');
+    const iconData = SRC.iconData || (SRC.fromFavicon && !SRC.autoOff ? SRC.auto.dataUri : '');
+    runSource({ ...p, name }, { exclude, name, version, publisher: p.kind === 'rust' ? '' : $('#sPublisher').value.trim(), iconData, ...extra });
+  });
+  const optional = p.optional || [];
+  const ticks = optional.map((e) => h('li', {}, h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: 'checked', value: e.path }), h('span', {}, h('b', { text: e.path }), h('small', { text: mb(e.bytes) })))));
+  const parts = tauri ? [
+    help("The interface and the Rust back end are built together by the project's own Tauri setup into one installer."),
+    p.install && help(`Dependencies are not installed yet. The build runs "${p.install}" first.`),
+    p.license !== undefined && help(p.license ? `License shown by the installer: ${p.license}.` : 'No LICENSE file in the project, so the installer shows no license page.'),
+    p.ownBranding !== undefined && help(p.ownBranding ? 'The installer uses the design already set in the project.' : 'Installer colours are taken from the app icon.'),
+    optional.length > 0 && help('Packed into the app (untick to leave out of this build; nothing is deleted):'),
+    optional.length > 0 && h('ul', { class: 'env-list tauri-list' }, ticks),
+    (p.resources || []).length > 0 && help('Extra files installed beside the app: ' + p.resources.map((r) => r.split('/').pop()).join(', ') + '.'),
+    (p.droppedByBuild || []).length > 0 && help('Removed by the build step of this project: ' + p.droppedByBuild.join(', ') + '.'),
+    help('The installer is saved in Downloads and replaces an older one with the same name.'),
+  ] : command ? [
+    help('The command runs in the project folder. Everything in the folder it makes goes into the app, so it must hold your .exe and what it needs.'),
+    help(p.setup ? 'You get an installer in Downloads.' : 'Inno Setup is not installed, so you get a zip in Downloads.'),
+    !['electron', 'dotnet'].includes(p.kind) && help('The name, version, publisher and icon apply to the installer. Your program keeps the details its own build gives it.'),
+  ] : [
+    help('Built with cargo in release mode. You get a folder in Downloads with the program.'),
+    help((p.beside || []).length ? 'Copied next to the program: ' + p.beside.join(', ') + '.' : 'No data folders were found. If the program reads files from disk while it runs, copy them next to it yourself.'),
+  ];
+  $('#sPlan').replaceChildren(...parts.filter(Boolean), go2);
+}
+
+const sIcon = iconPicker(SRC, 's');
+const paintPicked = sIcon.paint;
+sIcon.paint = () => {
+  paintPicked();
+  if (SRC.iconData) return;
+  if (SRC.auto && !SRC.fromFavicon) { $('#sIconClear').hidden = true; $('#sIconName').textContent = "The app's own icon: " + SRC.auto.relative; }
+};
+$('#sFavicon').addEventListener('click', () => {
+  const app = SRC.apps[+$('#sPick').value || 0];
+  SRC.iconData = app.favicon.dataUri; SRC.iconFile = 'Favicon: ' + app.favicon.relative;
+  sIcon.paint();
+});
+
+function runSource(p, options) {
   if (B.busy) { toast('A build is still running.', true); return; }
   B.busy = true;
-  stage('build', 'job');
-  runJob($('#view-build [data-stage="job"]'), {
-    title: `Building ${name}`,
-    steps: [{ label: 'Web front end', rx: /vite|npm run build/i }, { label: 'Rust back end', rx: /Compiling|Finished/ }, { label: 'Installer', rx: /nsis|bundle/i }],
-    start: async () => ({ endpoint: 'build-tauri', payload: { folderPath: folder, exclude } }),
+  stage('source', 'job');
+  runJob($('#view-source [data-stage="job"]'), {
+    title: `Building ${p.name}`,
+    steps: p.kind === 'tauri'
+      ? [{ label: 'Prepare' }, { label: 'Interface', rx: /beforeBuildCommand|vite|run build/i }, { label: 'Rust back end', rx: /Compiling|Finished/ }, { label: 'Installer', rx: /makensis|Bundling|nsis/i }]
+      : p.kind === 'rust' ? [{ label: 'Prepare' }, { label: 'Compile', rx: /Compiling|Finished/ }]
+      : [{ label: 'Prepare' }, { label: 'Build', rx: /^\$ / }, { label: 'Installer', rx: /Inno|Compiling installer|ISCC/i }],
+    start: async () => ({ endpoint: 'build-source', payload: { folderPath: p.dir, kind: p.kind, ...options } }),
     render: (kind, data) => resultBlock(kind, kind === 'ok'
-      ? [h('p', { class: 'result-text', text: `${data.path} (${mb(data.bytes)})` }), h('div', { class: 'result-actions' }, h('button', { class: 'btn btn-primary', type: 'button', text: 'Open folder', onclick: () => openFolder(data.folder) }))]
-      : failParts(data, { label: 'Back to the project', fn: () => stage('build', 'ready') })),
+      ? [h('p', { class: 'result-text', text: `${data.path} (${mb(data.bytes)})` }), ...(data.warnings || []).map((w) => h('p', { class: 'env-warn', role: 'alert', text: w })), h('div', { class: 'result-actions' }, h('button', { class: 'btn btn-primary', type: 'button', text: 'Open folder', onclick: () => openFolder(data.folder) }))]
+      : failParts(data, { label: 'Back to the project', fn: () => stage('source', 'ready') })),
     onDone: () => { B.busy = false; },
   });
 }
 
+$('#sBrowse').addEventListener('click', async () => { const p = await browseFolder($('#sPath')); if (p) sourceAnalyse(p); });
+$('#sPathForm').addEventListener('submit', (e) => { e.preventDefault(); sourceAnalyse($('#sPath').value); });
+$('#sChange').addEventListener('click', () => { stage('source', 'choose'); $('#sBrowse').focus(); });
+$('#sPick').addEventListener('change', (e) => showApp(SRC.apps[+e.target.value]));
+
 function enterReady(presetName) {
-  tauriPanel(B.folder);
   const a = B.scan.analysis || {};
   $('#rPath').textContent = B.folder;
   $('#rPath').title = B.folder;
@@ -324,7 +422,7 @@ function enterReady(presetName) {
   $('#rName').select();
   $('#rNextWrap').hidden = (a.framework || '') !== 'nextjs';
   $('#rNextMode').value = 'auto';
-  loadEnv();
+  loadEnv().then(() => sourceRedirect(B.folder));
 }
 
 function validateName() {

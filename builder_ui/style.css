@@ -505,3 +505,8 @@ label:not(.check) .dev-tag { margin-left: 8px; vertical-align: 1px; }
 /* Tauri panel */
 .tauri { display: grid; gap: 8px; justify-items: start; }
 .tauri-list { max-height: 280px; overflow: auto; width: 100%; }
+
+/* Source to EXE */
+#sFavicon { white-space: nowrap; }
+#sPlan { margin-top: 16px; }
+#sCommandWrap { grid-column: 1 / -1; display: grid; gap: 14px; }
