@@ -2,6 +2,7 @@ import json
 import os
 import tempfile
 import unittest
+from unittest import mock
 
 from h2e import tauri_builder as t
 
@@ -54,7 +55,11 @@ class TauriBuilderTests(unittest.TestCase):
             open(path, 'w').close()
             when = os.path.getmtime(path) - age
             os.utime(path, (when, when))
-        self.assertFalse(t.build(self.root)['success'])
+        # past the Rust and CLI checks, so the refusal really comes from the expert
+        with mock.patch.object(t.shutil, 'which', return_value='x'), mock.patch.object(t, 'tauri_cli', return_value=['x']):
+            result = t.build(self.root)
+        self.assertFalse(result['success'])
+        self.assertIn('A.ex5 is older than A.mq5', result['error'])
 
 
 if __name__ == '__main__':

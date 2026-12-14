@@ -378,6 +378,14 @@ def build_config(folder, work, options=None):
     return out
 
 
+def expert_is_stale(source, compiled):
+    """True when a MetaTrader .ex5 was compiled well before its .mq5 last changed.
+
+    The half hour of slack covers a checkout or copy that writes the two files at slightly different times.
+    """
+    return os.path.getmtime(compiled) < os.path.getmtime(source) - 30 * 60
+
+
 def build(folder, excluded=None, out_dir='', options=None):
     """Build the NSIS installer and copy it (with its SHA-256) to out_dir, replacing the old one."""
     folder = os.path.abspath(folder)
