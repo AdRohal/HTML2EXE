@@ -36,7 +36,7 @@ Everything runs on your PC. Nothing is uploaded anywhere.
 
 ## Download and install
 
-1. Open the [**Releases**](https://github.com/AdRohal/HTML2EXE/releases) page and download `HTML2EXE-Installer-V2.7.exe`.
+1. Open the [**Releases**](https://github.com/AdRohal/HTML2EXE/releases) page and download `HTML2EXE-Installer-V2.7.1.exe`.
 2. Run it. The wizard shows the license, then asks where to install:
    - **Only for me** (recommended): no administrator permission needed.
    - **For all users of this PC**: Windows asks for administrator permission and it installs to `Program Files`.
@@ -50,7 +50,7 @@ Everything runs on your PC. Nothing is uploaded anywhere.
 
 To remove it: Windows **Settings > Apps**, or run `HTML2EXE.exe --uninstall`.
 
-> **Check your download (optional).** Each release has a `.sha256` file. In PowerShell: `Get-FileHash .\HTML2EXE-Installer-V2.7.exe -Algorithm SHA256`, then compare it with the file.
+> **Check your download (optional).** Each release has a `.sha256` file. In PowerShell: `Get-FileHash .\HTML2EXE-Installer-V2.7.1.exe -Algorithm SHA256`, then compare it with the file.
 >
 > **SmartScreen.** The installer is not code-signed, so Windows may say "unknown publisher". Choose *More info > Run anyway*. Signing needs a paid certificate.
 
@@ -205,7 +205,8 @@ docs/                 roadmap and screenshots
 
 | Version | Highlights |
 |---|---|
-| **V2.7** (current) | **Source to EXE**: installers from the source code of Tauri, Electron, .NET and Rust apps or your own build command (Go, Flutter, Wails and CMake are experimental); monorepos; your own name, version, publisher and icon |
+| **V2.7.1** (current) | Fixes Source to EXE stopping with "expert_is_stale is not defined" on projects with a MetaTrader expert |
+| **V2.7** | **Source to EXE**: installers from the source code of Tauri, Electron, .NET and Rust apps or your own build command (Go, Flutter, Wails and CMake are experimental); monorepos; your own name, version, publisher and icon |
 | **V2.6** | Tauri projects built as one installer, with their Rust back end |
 | **V2.5** | New dashboard, Website to EXE and Python to EXE redesigned, portable or installer for both, Next.js server mode with encrypted `.env`, automatic icon detection, branded installer with license, per-user or all-users install |
 
