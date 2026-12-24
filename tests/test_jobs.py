@@ -138,5 +138,15 @@ class JobApiTests(unittest.TestCase):
                 urllib.request.urlopen(f'http://127.0.0.1:{self.port}{gone}', timeout=10)
             self.assertEqual(ctx.exception.code, 404, gone)
 
+class LongLogTests(unittest.TestCase):
+    def test_lines_after_the_limit_still_reach_the_page(self):
+        job = jobs.Job('x')
+        for i in range(jobs.MAX_LOG_LINES):
+            job.log(f'a{i}')
+        at = job.snapshot()['next']
+        job.log('the reason')
+        self.assertEqual(job.snapshot(at)['lines'], ['the reason'])
+
+
 if __name__ == '__main__':
     unittest.main()

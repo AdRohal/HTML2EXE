@@ -61,6 +61,68 @@ class TauriBuilderTests(unittest.TestCase):
         self.assertFalse(result['success'])
         self.assertIn('A.ex5 is older than A.mq5', result['error'])
 
+    def test_a_folder_name_with_a_space_does_not_break_the_compiler_flags(self):
+        root = os.path.join('C:' + os.sep, 'my projects', 'app')
+        env = {}
+        t.hide_user_paths(env, root, root)
+        flags = env['CARGO_ENCODED_RUSTFLAGS'].split('\x1f')
+        self.assertIn(f'--remap-path-prefix={root}=src', flags)
+        self.assertTrue(all(f.startswith('--remap-path-prefix=') for f in flags))
+        self.assertTrue(all(f.startswith('/d1trimfile:') for f in env['CFLAGS'].split()))
+        env = {'RUSTFLAGS': '-Cdebuginfo=0'}
+        t.hide_user_paths(env, root, root)
+        self.assertNotIn('CARGO_ENCODED_RUSTFLAGS', env)
+
+    # -- portable .exe, app folder -----------------------------------------------------------------------------------
+    def write(self, rel, text='x'):
+        path = os.path.join(self.root, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, 'w') as f:
+            f.write(text if isinstance(text, str) else json.dumps(text))
+
+    def run_build(self, out_type):
+        exe = os.path.join(self.root, 'target', 'release', 'demo.exe')
+        self.write('target/release/demo.exe', 'program')
+        os.makedirs(os.path.join(self.root, 'node_modules'), exist_ok=True)
+        seen, out = [], os.path.join(self.root, 'made')
+
+        def run(cmd, **_):
+            seen.append(cmd)
+            return mock.Mock(returncode=0, stdout=f'\x1b[1m    Built\x1b[0m application at: {exe}\n')
+        with mock.patch.object(t.shutil, 'which', side_effect=lambda n: None if n == 'corepack' else 'x'), mock.patch.object(t.jobs, 'run', run), \
+                mock.patch.object(t, 'tauri_cli', return_value=['tauri']), \
+                mock.patch('h2e.source_builder.cargo_metadata', return_value={'target_directory': os.path.join(self.root, 'target')}):
+            return t.build(self.root, out_dir=out, options={'name': 'My App', 'version': '2.0.0', 'outputType': out_type}), seen
+
+    def test_portable_is_the_program_itself(self):
+        result, seen = self.run_build('portable')
+        self.assertTrue(result['success'], result)
+        self.assertEqual(result['kind'], 'portable')
+        with open(result['path']) as f:
+            self.assertEqual(f.read(), 'program')
+        self.assertTrue(result['path'].endswith('.exe') and os.path.isfile(result['path'] + '.sha256'))
+        self.assertIn('--no-bundle', seen[0])
+
+    def test_files_the_app_needs_go_next_to_the_program(self):
+        self.write('data/a/b.txt')
+        self.write('src-tauri/models/one.bin')
+        self.write('src-tauri/bin/tool-x86_64-pc-windows-msvc.exe')
+        self.write('src-tauri/tauri.conf.json', {'productName': 'Demo', 'bundle': {
+            'resources': ['../data', 'models/*.bin'], 'externalBin': ['bin/tool']}})
+        places = {p.replace(os.sep, '/') for _s, p in t.beside_program(self.root)}
+        self.assertEqual(places, {'_up_/data/a/b.txt', 'models/one.bin', 'tool.exe'})
+        self.assertIn('Application folder', self.run_build('portable')[0]['error'])
+        result, _ = self.run_build('folder')
+        self.assertTrue(result['success'], result)
+        for place in places:
+            self.assertTrue(os.path.isfile(os.path.join(result['path'], place)), place)
+
+    def test_resources_with_their_own_target(self):
+        self.write('src-tauri/x/one.txt')
+        self.write('src-tauri/x/sub/two.txt')
+        self.write('src-tauri/tauri.conf.json', {'bundle': {'resources': {'x': 'docs', 'x/one.txt': 'read.me'}}})
+        self.assertEqual({p.replace(os.sep, '/') for _s, p in t.beside_program(self.root)}, {'docs/one.txt', 'docs/sub/two.txt', 'read.me'})
+
 
 if __name__ == '__main__':
     unittest.main()

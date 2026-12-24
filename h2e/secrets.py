@@ -128,6 +128,22 @@ def classify(name, value=''):
     return 'secret', risk
 
 
+def is_example(folder, name, value):
+    """Is this just the value everybody finds in the project's example file, such as MAIL_HOST=127.0.0.1?"""
+    if re.fullmatch(r'(https?://)?(localhost|127\.0\.0\.1)(:\d+)?/?', value.strip()):
+        return True                                              # "this PC" gives nothing away
+    if classify(name, value)[1] == 'high' and not re.search(r'_(HOST|PORT|CLIENT|DRIVER|CONNECTION|STORE|SCHEME)$', name):
+        return False
+    for file in ('.env.example', '.env.sample', '.env.template'):
+        try:
+            with open(os.path.join(folder, file), encoding='utf-8-sig', errors='replace') as fh:
+                if parse_env_text(fh.read()).get(name) == value:
+                    return True
+        except OSError:
+            pass
+    return False
+
+
 def describe(folder):
     """What the UI may show: names, kinds, lengths and source files. Never the values."""
     values, sources = load_project_env(folder)

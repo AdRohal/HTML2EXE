@@ -4,7 +4,7 @@
 
 # HTML2EXE
 
-**Turn websites and Python programs into Windows apps and installers. No command line needed.**
+**Turn websites, scripts and app projects into Windows programs and installers. No command line needed.**
 
 [![Version](https://img.shields.io/badge/version-2.5-7c3aed)](https://github.com/AdRohal/HTML2EXE/releases)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0f172a)](#requirements)
@@ -21,11 +21,12 @@
 
 ## What it does
 
-HTML2EXE is a desktop app. You pick a folder, it works out what is inside, and it gives you a finished Windows program: a single portable `.exe`, or a `Setup.exe` installer.
+HTML2EXE is a desktop app. You pick a folder, it works out what is inside, and it gives you a finished Windows program: a single portable `.exe`, an application folder, a `Setup.exe` or an `.msi` installer.
 
 | Tool | What you give it | What you get | Status |
 |---|---|---|---|
-| **Website to EXE** | A website or web app: plain HTML, React, Vue, Svelte, Astro, Next.js, Nuxt, Angular, Gatsby, SvelteKit, a Node project with a build script. PHP and Laravel (experimental) | A portable `.exe` or an installer. People who run it need nothing installed | Ready |
+| **Build App** | Any of the projects below, or a Node.js, PowerShell or Batch script. It finds out what it is | A portable `.exe`, a folder, a Setup or an MSI installer, with a clear note of what the other PC needs | New |
+| **Website to EXE** | A website or web app: plain HTML, React, Vue, Svelte, Astro, Next.js, Nuxt, Angular, Gatsby, SvelteKit, a Node project with a build script. PHP and Laravel (experimental) | A portable `.exe` or an installer. People who run it need only WebView2, which current Windows has | Ready |
 | **Python to EXE** | A Python script or project folder | A portable `.exe` / folder, or an installer | Ready |
 | **Source to EXE** | The source code of a desktop app (Tauri, Electron, .NET, Rust, Go, Flutter, Wails, or your own build command), also inside a monorepo | An installer (a folder with the program for plain Rust) | Ready |
 | **Website to Android (APK)** | A web project | An installable `.apk` (using Capacitor) | **Under work (beta)** |
@@ -36,7 +37,7 @@ Everything runs on your PC. Nothing is uploaded anywhere.
 
 ## Download and install
 
-1. Open the [**Releases**](https://github.com/AdRohal/HTML2EXE/releases) page and download `HTML2EXE-Installer-V2.7.1.exe`.
+1. Open the [**Releases**](https://github.com/AdRohal/HTML2EXE/releases) page and download `HTML2EXE-Installer-V2.8.0.exe`.
 2. Run it. The wizard shows the license, then asks where to install:
    - **Only for me** (recommended): no administrator permission needed.
    - **For all users of this PC**: Windows asks for administrator permission and it installs to `Program Files`.
@@ -50,7 +51,7 @@ Everything runs on your PC. Nothing is uploaded anywhere.
 
 To remove it: Windows **Settings > Apps**, or run `HTML2EXE.exe --uninstall`.
 
-> **Check your download (optional).** Each release has a `.sha256` file. In PowerShell: `Get-FileHash .\HTML2EXE-Installer-V2.7.1.exe -Algorithm SHA256`, then compare it with the file.
+> **Check your download (optional).** Each release has a `.sha256` file. In PowerShell: `Get-FileHash .\HTML2EXE-Installer-V2.8.0.exe -Algorithm SHA256`, then compare it with the file.
 >
 > **SmartScreen.** The installer is not code-signed, so Windows may say "unknown publisher". Choose *More info > Run anyway*. Signing needs a paid certificate.
 
@@ -63,12 +64,39 @@ To remove it: Windows **Settings > Apps**, or run `HTML2EXE.exe --uninstall`.
 | Build React, Vue, Next.js... | **Node.js 18+** |
 | Use Source to EXE | The tools of your project: Rust, Node.js, .NET SDK, Go, Flutter... and Inno Setup 6 for installers of Electron, .NET and own-command projects |
 | Make nicer installers (optional) | [Inno Setup 6](https://jrsoftware.org/isdl.php). Without it the built-in installer is used |
+| Make `.msi` installers (optional) | [WiX Toolset](https://wixtoolset.org/) 4 or newer. From version 6 on, organisations that earn money with it may owe a [maintenance fee](https://wixtoolset.org/osmf/) |
 | Build Android apps (beta) | JDK 17+, Android SDK, Node.js |
-| Run the apps you make | Nothing |
+| Run the apps you make | It depends on the project: see [what the other PC needs](#what-the-other-pc-needs) |
 
 ---
 
 ## How to use it
+
+### Build App: any project
+
+1. **Pick** a folder, or a single script.
+2. **Check** what was found, and the name and icon. Everything else has a good default; version, publisher and other options are under *More settings*. If the folder holds several apps or scripts, choose one.
+3. **Install missing tools** if there are any. The *Install* button shows the package, its maker and its licence, and does nothing until you accept.
+4. **Choose** what you want to get (the recommended one is marked) and press **Build**. At the end you can start the new program right there.
+
+When a build fails, the page says what is wrong and what to do, for example "The Python package X could not be found. Check its name in requirements.txt". The full log is one click away. A folder that cannot be built gets a clear answer too, instead of a form.
+
+> **Your source code is never touched.** HTML2EXE reads your folder and builds somewhere else: websites and desktop apps are built in a private copy, so even tools that like to write next to your code (npm, Cargo, Flutter, your own command) cannot reach it. After each build in Build App your folder is compared with how it was before, and the result tells you it was not changed.
+
+#### What the other PC needs
+
+| Badge | Meaning | Projects | The other PC needs |
+|---|---|---|---|
+| **True standalone EXE** | Everything is inside | Python, Rust, Go, .NET, C++ (CMake), Flutter, Node.js as one joined file (experimental) | Nothing, or for some Rust programs the Visual C++ runtime most PCs have. C++ and Flutter apps carry it when the builder's PC has the C++ tools |
+| **Bundled runtime** | Carries its runtime, or uses the browser part of Windows | Websites, Next.js, PHP, Node.js, Electron, Tauri, Wails | Nothing for Node.js and Electron. WebView2 for the others (part of Windows 11 and current Windows 10) |
+| **Runtime launcher** | A small program that starts your script | PowerShell (`.ps1`), Batch (`.bat`, `.cmd`) | Windows PowerShell 5.1 or `cmd.exe` (part of Windows), or PowerShell 7 if you choose it, plus every program your script starts |
+
+Good to know about scripts:
+
+- The arguments and the exit code go through: `MyTool.exe -Name x` works like the script itself.
+- Anyone who opens the `.exe` can read the script. Do not put passwords in it.
+- In a portable `.exe`, the packed files live in a temporary folder that is deleted when the program ends. Write results somewhere else.
+- The builder checks that the program is complete, but it does not run your script, because that could change things on your PC. Run it once yourself.
 
 ### 1. Website to EXE
 
@@ -78,8 +106,22 @@ Pick the project folder (or paste its path). HTML2EXE detects the framework, bui
 
 - **Portable or installer.** A portable app is one `.exe` file; an installer adds Start menu and desktop shortcuts, appears in Windows Apps and can be removed cleanly. Version and publisher are set here.
 - **Icon.** Leave it empty and HTML2EXE looks for your site's icon: `<link rel="icon">`, the web manifest, `favicon`, `logo`, `apple-touch-icon`... It shows what it found. You can remove it or choose your own PNG or ICO.
+- **Saved data stays.** What the site keeps in the browser (`localStorage`) is still there after a restart. Apps built with an older version must be built once more for this.
+- **Tested before you get it.** The finished program is started and its pages, scripts and styles are loaded. If one is missing, the build stops and names it.
+- **PHP settings.** Values from `.env` are packed encrypted and reach PHP through `getenv()`.
 - **Window options.** Size, resizable, full screen. Next.js can be a static export or a server app (see below).
 - **Your original folder is never changed.** Builds use a temporary copy that is deleted afterwards.
+
+#### .NET websites (ASP.NET Core and Blazor)
+
+Pick the folder of the solution in **Build App**. The website is found (not its tests or helper tools), published with the .NET SDK in a private copy, and packed with the .NET runtime. The person who gets the app does not need .NET.
+
+- MVC, Razor Pages, Blazor Server, Blazor Web App and Blazor WebAssembly work. A project that is only an API has no page to show and is refused with that reason. Old ASP.NET (.NET Framework) is not possible.
+- The site runs hidden on the person's PC, only reachable from that PC. Its files are in `%LOCALAPPDATA%\H2E-<app>\site`, so a SQLite database, uploads and logins are kept, also after an update.
+- **A database server is not inside the app.** A site that uses PostgreSQL, SQL Server or MySQL needs one that every PC can reach. The app asks for its address the first time, or when it cannot be reached.
+- `appsettings.Development.json`, `*.local.json`, user secrets and certificates are never packed. Passwords and keys in the `appsettings` files are taken out and packed encrypted, if you tick them. Everyone who has the app could still get them out with enough effort, so do not pack the password of a shared database.
+- **Missing settings are asked for, never searched in a text file.** Build App lists the settings your code needs but the project has no value for. Fill them in there, or leave them empty: the app then shows a setup screen the first time it opens (server, database, user, password), checks that the server answers, saves the values encrypted for that Windows account and opens the site. When the site cannot start later on, for example after a password change, the same screen comes back with the reason. It speaks English, French, Arabic, Spanish, Portuguese, Russian, Indonesian, Chinese, Japanese and Korean: the language of Windows first, and a menu to change it. After a Setup install, **<app> settings** in the Start menu opens it at any time (or start the .exe with `--settings`).
+- Administrators can still put a `.env` file in `%LOCALAPPDATA%\H2E-<app>`, with lines such as `ConnectionStrings__Main=Host=...`. It wins over what was typed in the app.
 
 ### 2. Python to EXE
 
@@ -89,16 +131,22 @@ Pick the project folder (or paste its path). HTML2EXE detects the framework, bui
 - **Clean environment**: with a `requirements.txt` the program is built in its own virtual environment, so it only contains what the project lists.
 - Options: one file or one folder, hide the console, optimized bytecode, administrator prompt, hidden imports, version info in the file's Properties.
 - Options that only matter to developers carry a **For developers** tag, and the safe defaults carry **Recommended for production**.
-- A `.env` file is never bundled.
+- **No `requirements.txt`? No problem.** The packages your code uses are read from the code and added (for example `customtkinter`, or `opencv-python` for `import cv2`). Packages missing from an incomplete list are added too. For a package name it does not know, it asks you and does not guess.
+- **Checked before you get it**: the finished program is opened in a check mode that loads all its packages without running your code. If one is missing, the build is repaired or stops with a clear message. A mistake in one of your files stops it too, with the file and line. Your own code is not run, so open the finished app once yourself.
+- **Your own files are found.** When your code opens `config.json` or `assets/player.png` by a short name, the app starts in a folder of its own that holds your files (`%LOCALAPPDATA%\H2E-<app>\files`). Files it saves by a short name are kept there, also after an update. You can change this under *Details*, "Start in".
+- `multiprocessing`, programs started as `python -m package`, and servers started with `uvicorn.run("main:app")` work.
+- `requirements.txt` may name other files (`-r other.txt`) or come from PowerShell (UTF-16). Lists from Poetry, `setup.cfg` and `setup.py` are read too.
+- A `.env` file is never bundled, also not one inside a subfolder.
+- Not possible yet: Streamlit apps and Django sites started through `manage.py`. The builder says so before it builds.
 
 ### 3. Source to EXE
 
 For desktop apps that have their own back end. Website to EXE would only pack the interface, so it sends these projects here.
 
 - Pick the top folder. The app is found inside it (`src-tauri` in the root or in a monorepo such as `apps/desktop`), and if there are several you choose one.
-- **Tauri** apps are built with the project's own Tauri CLI: interface, Rust back end, bundled resources. Missing dependencies are installed first with the project's package manager.
+- **Tauri** apps are built with the project's own Tauri CLI: interface, Rust back end, bundled resources. Source to EXE makes the Setup installer; **Build App** also makes a portable `.exe`, an application folder or an MSI. Only the Setup installer adds WebView2 when a PC does not have it, and an app that needs files next to it cannot be one portable `.exe`. Missing dependencies are installed first with the project's package manager.
 - **Rust** programs are built with `cargo build --release`; `assets`, `resources`, `static`, `templates` and `config` folders are copied next to the program.
-- You can set the app name, version, publisher and icon for the build (the app's own icon, its favicon, or your PNG or ICO). The project's files are not changed.
+- You can set the app name, version, publisher and icon for the build (the app's own icon, its favicon, or your PNG or ICO).
 - **Electron, .NET, Wails, Flutter, Go, CMake**: the build command and output folder are filled in and can be edited. The result is wrapped in an installer (needs Inno Setup; otherwise you get a zip).
 - **Anything else**: choose *Something else*, type the command that builds your project and the folder it makes.
 - The tools of your project's language must be installed on your PC (Node.js, .NET SDK, Rust, Go, Flutter...).
@@ -111,7 +159,7 @@ Every build is remembered. **Projects** lets you rebuild after changing your cod
 
 ### 5. System check
 
-Shows which tools this PC has (Python, PyInstaller, Node.js, Inno Setup, WebView2, Java, Android SDK), what each one unlocks, and links to get what is missing.
+Shows which tools this PC has (Python, PyInstaller, Node.js, Inno Setup, WebView2, Java, Android SDK), what each one unlocks, and installs or links to what is missing. Installing uses `pip`, the Windows package manager (`winget`) or, for the .NET SDK, Microsoft's own download (kept inside HTML2EXE's folder, no administrator rights), only for tools on a fixed list, and only after you accept.
 
 ---
 
@@ -165,8 +213,10 @@ python builder.py
 **Run the tests**
 
 ```powershell
-python -m unittest discover -s tests            # fast unit tests (about 155)
+python -m unittest discover -s tests            # fast unit tests (about 220)
 python tests/e2e_python.py                      # slow: real Python build
+python tests/e2e_scripts.py                     # slow: PowerShell, Batch and Node.js programs
+python tests/e2e_msi.py                         # slow: needs the WiX Toolset
 python tests/e2e_python_installer.py builtin    # slow: build, install, run, uninstall (or: inno)
 ```
 
@@ -185,9 +235,19 @@ builder.py            window + local API (token protected)
 builder_ui/           the interface (index.html, style.css, app.js, assets)
 h2e/
   exe_build.py        website -> EXE pipeline
+  backends/           one adapter per kind of project, and the registry that picks the right one
+  script_builder.py   PowerShell, Batch and Node.js -> EXE (script_launcher.py is the program around them)
+  explain.py          turns the log of a failed build into plain words
+  source_copy.py      the private copy that desktop apps are built in
+  source_builder.py   desktop apps from source (with command_builder.py and tauri_builder.py)
+  tool_installer.py   the fixed list of tools the app can install
   recipes.py          framework detection and builds (npm, Next.js, PHP)
-  python_builder.py   Python -> EXE
-  installer.py        installers: Inno Setup and the built-in branded wizard
+  dotnet_sdk.py       A private .NET SDK for PCs without one
+  dotnet_site.py      ASP.NET Core and Blazor sites -> EXE
+  setup_screen.py     The setup screen of a finished .NET app
+  words/              What finished apps say, one file per language
+  python_builder.py   Python -> EXE (python_imports.py reads the code, python_start.py starts the finished program)
+  installer.py        installers: Inno Setup, the built-in branded wizard and WiX (MSI)
   secrets.py          .env encryption (AES-256-GCM) and leak scan
   iconfinder.py       finds the icon of a project
   workspace.py        temporary working copies and caches
@@ -205,7 +265,8 @@ docs/                 roadmap and screenshots
 
 | Version | Highlights |
 |---|---|
-| **V2.7.1** (current) | Fixes Source to EXE stopping with "expert_is_stale is not defined" on projects with a MetaTrader expert |
+| **V2.8.0** (current) | One **Build App** page for every kind of project: websites, .NET, Python, Node.js, PowerShell, Batch, Tauri, Electron, Rust, Go, C++, Flutter, Wails. MSI installers. Works on a PC without developer tools: one button downloads what a project needs. Finished .NET apps ask for missing settings, in ten languages |
+| **V2.7.1** | Fixes Source to EXE stopping with "expert_is_stale is not defined" on projects with a MetaTrader expert |
 | **V2.7** | **Source to EXE**: installers from the source code of Tauri, Electron, .NET and Rust apps or your own build command (Go, Flutter, Wails and CMake are experimental); monorepos; your own name, version, publisher and icon |
 | **V2.6** | Tauri projects built as one installer, with their Rust back end |
 | **V2.5** | New dashboard, Website to EXE and Python to EXE redesigned, portable or installer for both, Next.js server mode with encrypted `.env`, automatic icon detection, branded installer with license, per-user or all-users install |
@@ -218,9 +279,10 @@ All versions are on the [Releases](https://github.com/AdRohal/HTML2EXE/releases)
 
 | What | Where |
 |---|---|
-| Finished `.exe` / `Setup.exe` | `Downloads\` |
+| Finished programs and installers | `Downloads\`, or the destination folder you choose |
 | Project list and settings | `Documents\HTML2EXE\<project>\` |
 | Build caches (`node_modules`, Python environments) | `Documents\HTML2EXE\<project>\cache\` |
+| Private copies of desktop app projects, with their build caches | `%LOCALAPPDATA%\HTML2EXE\src\` and `cargo\` (can be large; safe to delete) |
 | Temporary working copy while building | `Downloads\<project>\`, deleted when the build ends |
 | Android builds (beta) | `Documents\HTML2EXE_Android\<app>\` |
 | A built app's saved data | `%LOCALAPPDATA%\H2E-<app>\` |
@@ -231,8 +293,9 @@ All versions are on the [Releases](https://github.com/AdRohal/HTML2EXE/releases)
 
 | Problem | What to do |
 |---|---|
-| A tool shows as missing | Open **System check**; each row has a link to get it |
+| A tool shows as missing | Open **System check**; each row has an Install button or a link |
 | Python build: a module is missing in the `.exe` | Add it to `requirements.txt` or list it under hidden imports; the build log names modules PyInstaller could not find |
+| A script program works here but not on another PC | Look at *The other PC needs* on the build screen: a program the script starts may be missing there |
 | Antivirus flags a built `.exe` or Setup | Unsigned programs are sometimes flagged by heuristics. Install Inno Setup for installers, and add an exception for your own builds |
 | "The requested operation requires elevation" | Fixed in V2.5: the installer now starts the app through Windows so the administrator prompt appears |
 | Android: `JAVA_HOME` or SDK not found | Install Android Studio, or set `JAVA_HOME` / `ANDROID_HOME` |

@@ -3,6 +3,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -92,7 +93,7 @@ class SpecTests(unittest.TestCase):
                 text = self._spec(single_file=single, optimize=opt)
                 compile(text, 'x.spec', 'exec')         # must parse
                 self.assertIn("console=False", text)
-                self.assertIn("hiddenimports=['flask']", text)
+                self.assertIn("hidden = ['flask']", text)
                 self.assertEqual('COLLECT(' in text, not single)
                 self.assertIn('optimize=2' if opt else 'optimize=-1', text)
 
@@ -155,6 +156,24 @@ class JobRunTests(unittest.TestCase):
             time.sleep(0.1)
         self.assertEqual(job.status, 'cancelled')
         self.assertLess(time.time() - started, 10)
+
+
+class SourceSafetyTests(unittest.TestCase):
+    def test_requirements_that_install_local_code_run_in_a_copy(self):
+        for lines, local in ((['requests==2'], False), (['# -e .', 'numpy'], False), (['-e .'], True), (['./libs/tool'], True), (['..\\\\lib'], True),
+                             (['lib @ file:///C:/lib'], True), (['--extra-index-url https://x'], False)):
+            self.assertEqual(pb._installs_itself(lines), local, lines)
+        root = tempfile.mkdtemp(prefix='h2e-req-')
+        self.addCleanup(__import__('shutil').rmtree, root, True)
+        project = os.path.join(root, 'app')
+        os.makedirs(project)
+        req = os.path.join(root, 'r.txt')
+        with open(req, 'w', encoding='utf-8') as fh:
+            fh.write('-e .')
+        job = mock.Mock()
+        with mock.patch.dict(os.environ, {'LOCALAPPDATA': os.path.join(root, 'local')}):
+            pb._install_requirements(job, ['pip'], req, project)
+        self.assertNotEqual(job.run_cmd.call_args.kwargs['cwd'], project)
 
 
 if __name__ == '__main__':

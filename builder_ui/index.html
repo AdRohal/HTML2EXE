@@ -21,6 +21,7 @@
   <symbol id="i-check-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z"/><path d="M9 12l2 2 4-4"/></symbol>
   <symbol id="i-min" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol>
   <symbol id="i-max" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1"/></symbol>
+  <symbol id="i-restore" viewBox="0 0 24 24"><rect x="5" y="9" width="10" height="10" rx="1"/><path d="M9 9V6a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1h-3"/></symbol>
   <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/></symbol>
   <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.5-5.8"/><path d="M20 4v5h-5"/></symbol>
@@ -34,12 +35,12 @@
   <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></symbol>
 </svg>
 
-<header class="titlebar pywebview-drag-region">
+<header class="titlebar" id="titlebar">
   <div class="tb-title">HTML to EXE Builder</div>
   <div class="tb-controls">
-    <span class="tb-version" id="appVersion" title="Version">V2.7.1</span>
+    <span class="tb-version" id="appVersion" title="Version">V2.8.0</span>
     <button class="tb-btn" id="winMin" tabindex="-1" aria-label="Minimize"><svg class="i"><use href="#i-min"/></svg></button>
-    <button class="tb-btn" id="winMax" tabindex="-1" aria-label="Maximize or restore"><svg class="i"><use href="#i-max"/></svg></button>
+    <button class="tb-btn" id="winMax" tabindex="-1" aria-label="Maximize" title="Maximize"><svg class="i"><use href="#i-max"/></svg></button>
     <button class="tb-btn tb-close" id="winClose" tabindex="-1" aria-label="Close"><svg class="i"><use href="#i-close"/></svg></button>
   </div>
 </header>
@@ -55,12 +56,15 @@
       </div>
     </div>
     <button class="nav" data-view="dashboard" aria-label="Dashboard" title="Dashboard"><svg class="i"><use href="#i-grid"/></svg><span>Dashboard</span></button>
-    <button class="nav" data-view="build" aria-label="Website to EXE" title="Website to EXE"><svg class="i"><use href="#i-build"/></svg><span>Website to EXE</span></button>
-    <button class="nav" data-view="source" aria-label="Source to EXE" title="Source to EXE"><svg class="i"><use href="#i-app"/></svg><span>Source to EXE</span></button>
+    <button class="nav" data-view="app" aria-label="Build App" title="Build App"><svg class="i"><use href="#i-build"/></svg><span>Build App</span></button>
     <button class="nav" data-view="projects" aria-label="Projects" title="Projects"><svg class="i"><use href="#i-list"/></svg><span>Projects</span><span class="count" id="projCount" hidden></span></button>
-    <p class="rail-label">More</p>
+    <details class="rail-more" id="railMore">
+      <summary class="rail-label" title="More ways to build">More ways to build</summary>
+    <button class="nav" data-view="build" aria-label="Website to EXE" title="Website to EXE"><svg class="i"><use href="#i-ext"/></svg><span>Website to EXE</span></button>
+    <button class="nav" data-view="source" aria-label="Source to EXE" title="Source to EXE"><svg class="i"><use href="#i-app"/></svg><span>Source to EXE</span></button>
     <button class="nav" data-view="python" aria-label="Python to EXE" title="Python to EXE"><svg class="i"><use href="#i-code"/></svg><span>Python to EXE</span></button>
     <button class="nav" data-view="android" aria-label="Android APK (beta)" title="Android APK (beta)"><svg class="i"><use href="#i-phone"/></svg><span>Android APK</span><span class="beta">BETA</span></button>
+    </details>
     <div class="rail-foot">
       <button class="nav" data-view="system" aria-label="System check" title="System check" id="healthNav"><svg class="i"><use href="#i-check-shield"/></svg><span>System check</span><span class="dot" id="healthDot" aria-hidden="true"></span></button>
       <a class="kofi" id="kofiLink" href="https://ko-fi.com/adrohal" aria-label="Support me on Ko-fi (opens in your browser)" title="Support me on Ko-fi">
@@ -76,8 +80,20 @@
     <section class="view" id="view-dashboard" aria-labelledby="h-dashboard" hidden>
       <header class="view-head">
         <h1 id="h-dashboard" tabindex="-1">Welcome to HTML to EXE Builder</h1>
-        <p class="lede">Convert websites and Python programs into standalone Windows apps and installers.</p>
+        <p class="lede">Turn websites, scripts and desktop app projects into Windows programs and installers.</p>
       </header>
+
+      <section class="start" aria-labelledby="h-quick">
+        <div class="start-main">
+          <h2 id="h-quick">Make a Windows app from your project</h2>
+          <button class="btn btn-primary btn-lg" type="button" data-go="app">Build an app<svg class="i"><use href="#i-arrow"/></svg></button>
+        </div>
+        <ol class="start-steps">
+          <li><span class="qn" aria-hidden="true">1</span><span><b>Pick your project folder</b><small>Website, script or desktop app.</small></span></li>
+          <li><span class="qn" aria-hidden="true">2</span><span><b>Check the name and icon</b><small>Everything else is filled in for you.</small></span></li>
+          <li><span class="qn" aria-hidden="true">3</span><span><b>Press Build</b><small>Your app is saved in Downloads.</small></span></li>
+        </ol>
+      </section>
 
       <div class="stats" id="dStats" aria-live="polite">
         <div class="stat"><b id="dProjects">-</b><span>Projects</span></div>
@@ -90,14 +106,14 @@
         <section class="panel" aria-labelledby="h-feat">
           <h2 class="sec" id="h-feat">Key features</h2>
           <ul class="feat">
-            <li><svg class="i"><use href="#i-check"/></svg>Portable .exe or Setup installer</li>
-            <li><svg class="i"><use href="#i-check"/></svg>No Node.js or Python needed by end users</li>
+            <li><svg class="i"><use href="#i-check"/></svg>Portable .exe, app folder, Setup or MSI installer</li>
+            <li><svg class="i"><use href="#i-check"/></svg>Says what each app needs on another PC</li>
             <li><svg class="i"><use href="#i-check"/></svg>React, Vue, Astro, Next.js, PHP, Laravel</li>
             <li><svg class="i"><use href="#i-check"/></svg>Encrypted .env secrets</li>
             <li><svg class="i"><use href="#i-check"/></svg>Custom icons, names and versions</li>
-            <li><svg class="i"><use href="#i-check"/></svg>Python scripts to .exe with PyInstaller</li>
+            <li><svg class="i"><use href="#i-check"/></svg>Python, Node.js, PowerShell and Batch scripts</li>
             <li><svg class="i"><use href="#i-check"/></svg>Everything stays on this PC</li>
-            <li><svg class="i"><use href="#i-check"/></svg>Every build is tested before you get it</li>
+            <li><svg class="i"><use href="#i-check"/></svg>Your source files are never changed</li>
           </ul>
         </section>
         <section class="panel" aria-labelledby="h-drecent">
@@ -107,14 +123,149 @@
         </section>
       </div>
 
-      <section aria-labelledby="h-quick">
-        <h2 class="sec" id="h-quick">Quick start</h2>
-        <div class="quick">
-          <div class="qcard"><span class="qn">1</span><h3>Pick a project</h3><p>Choose the folder of your website or app, or a Python script.</p><button class="btn btn-primary" type="button" data-go="build">Website to EXE</button></div>
-          <div class="qcard"><span class="qn">2</span><h3>Check and choose</h3><p>See what was detected, name it, add an icon, pick portable or installer.</p><button class="btn" type="button" data-go="python">Python to EXE</button></div>
-          <div class="qcard"><span class="qn">3</span><h3>Get your .exe</h3><p>Find it in your Downloads folder. Rebuild any time from Projects.</p><button class="btn" type="button" data-go="projects">Open Projects</button></div>
+    </section>
+
+    <!-- ============================== BUILD APP (any project) ============================== -->
+    <section class="view" id="view-app" aria-labelledby="h-app" hidden>
+      <header class="view-head">
+        <h1 id="h-app" tabindex="-1">Build App</h1>
+        <p class="lede">Pick your project folder. The builder works out the rest. Your files are never changed.</p>
+      </header>
+
+      <div class="stage" data-stage="choose">
+        <div class="slot">
+          <button class="btn btn-primary" id="uBrowse" type="button"><svg class="i"><use href="#i-folder"/></svg>Choose project folder</button>
+          <button class="btn" id="uBrowseFile" type="button"><svg class="i"><use href="#i-code"/></svg>Choose one script</button>
+          <div class="slot-or" aria-hidden="true">or</div>
+          <form class="path-form" id="uPathForm" autocomplete="off">
+            <label class="sr" for="uPath">Folder or script path</label>
+            <input id="uPath" type="text" spellcheck="false" placeholder="Paste a path here">
+            <button class="btn" type="submit">Use path</button>
+          </form>
         </div>
-      </section>
+        <p class="msg" id="uMsg" role="status"></p>
+        <h2 class="sec">What it can build</h2>
+        <ul class="kinds">
+          <li><b>Websites and web apps</b><span>HTML, React, Vue, Astro, Next.js, Nuxt, ASP.NET, Blazor, PHP, Laravel</span></li>
+          <li><b>Scripts</b><span>Python, Node.js, PowerShell (.ps1), Batch (.bat, .cmd)</span></li>
+          <li><b>Desktop apps</b><span>Tauri, Electron, .NET, Rust, Go, Wails, Flutter, CMake</span></li>
+          <li><b>Anything else</b><span>With your own build command</span></li>
+        </ul>
+      </div>
+
+      <div class="stage" data-stage="ready" hidden>
+        <div class="folder-row">
+          <svg class="i"><use href="#i-folder"/></svg>
+          <span class="path" id="uShown"></span>
+          <button class="link" id="uChange" type="button">Change folder</button>
+        </div>
+        <section class="unknown" id="uUnknown" aria-labelledby="h-unknown" hidden>
+          <h2 id="h-unknown">This folder cannot be built automatically</h2>
+          <p id="uUnknownWhy"></p>
+          <div class="result-actions">
+            <button class="btn btn-primary" id="uOther" type="button"><svg class="i"><use href="#i-folder"/></svg>Choose another folder</button>
+            <button class="btn" id="uOwn" type="button">I have a build command</button>
+          </div>
+        </section>
+        <div id="uKnown">
+        <div class="found-pick" id="uPickWrap" hidden>
+          <label for="uPick">What to build</label>
+          <select id="uPick"></select>
+        </div>
+
+        <section class="inspect" aria-label="What was found" aria-live="polite">
+          <div class="inspect-head" id="uHead"></div>
+          <p class="needs" id="uNeeds"></p>
+          <p class="help" id="uAdds" hidden></p>
+          <div class="entry" id="uEntryWrap"><label for="uEntry">Starts with</label><select id="uEntry"></select></div>
+          <ul class="notes" id="uWarn"></ul>
+          <details class="more-info">
+            <summary>Details</summary>
+            <dl class="facts" id="uFacts">
+              <div id="uDepsWrap"><dt>Uses</dt><dd id="uDeps"></dd></div>
+              <div id="uFilesWrap"><dt>Files</dt><dd id="uFiles"></dd></div>
+            </dl>
+            <ul class="notes" id="uNotes"></ul>
+            <p class="help" id="uWrong">Not what you expected? Choose the exact folder of your app, or <button class="link" type="button" id="uOwn2">use your own build command</button>.</p>
+          </details>
+        </section>
+        <section class="missing" id="uMissing" hidden></section>
+        <p class="ready-line" id="uReady" role="status" hidden><svg class="i"><use href="#i-check"/></svg>Your PC is ready. You can build now.</p>
+
+        <form class="settings" id="uForm" novalidate>
+          <div class="field">
+            <label for="uName">App name</label>
+            <input id="uName" type="text" maxlength="60" spellcheck="false">
+          </div>
+          <div class="field">
+            <label for="uIcon">Icon <span class="opt">optional</span></label>
+            <div class="icon-pick">
+              <img id="uIconPrev" alt="" hidden>
+              <svg class="i cube" id="uCube" aria-hidden="true"><use href="#i-cube"/></svg>
+              <label class="btn" for="uIcon">Choose PNG or ICO</label>
+              <input type="file" id="uIcon" accept=".png,.ico" class="sr">
+              <span class="help" id="uIconName">Default icon</span>
+              <button class="link" type="button" id="uIconClear" hidden>Remove</button>
+            </div>
+          </div>
+          <div class="field wide">
+            <fieldset class="output-choice" id="uOut">
+              <legend>What do you want to get?</legend>
+            </fieldset>
+            <p class="help" id="uOutNo" hidden></p>
+          </div>
+          <div class="msi field wide" id="uMsi" hidden>
+            <label for="uMsiScope">Install for</label>
+            <select id="uMsiScope">
+              <option value="user">The current user, no administrator rights</option>
+              <option value="machine">Everyone on the PC, needs administrator rights</option>
+            </select>
+            <label class="check" id="uEulaWrap" hidden><input type="checkbox" id="uEula"><span>I accept the WiX Toolset Open Source Maintenance Fee licence<small>Asked by WiX 7 and newer. Organisations that earn money with it may have to pay a fee. <button class="link" type="button" id="uEulaLink">Read the licence</button></small></span></label>
+          </div>
+          <section class="field wide" id="uAsk" aria-labelledby="uAskTitle" hidden>
+            <h2 class="sec" id="uAskTitle">Missing settings</h2>
+            <p class="help">Your code needs these, but the project has no value for them. Leave them empty and the app asks each person the first time it opens.</p>
+            <div id="uAskList"></div>
+            <p class="help">What you type here is packed encrypted. It is not saved in the builder, so a rebuild asks again.</p>
+          </section>
+          <section class="env field wide" id="uEnv" aria-label="Secrets and settings" hidden>
+            <h2 class="sec">Secrets and settings</h2>
+            <p class="help" id="uEnvIntro"></p>
+            <ul class="env-list" id="uEnvList"></ul>
+            <fieldset class="env-mode">
+              <legend class="sr">How to ship these values</legend>
+              <label class="check"><input type="radio" name="uEnvMode" value="bundle" checked><span><b>Encrypt and bundle</b><small>Stored encrypted inside the app and decrypted in memory when it starts. This stops casual copying; it cannot stop someone who takes the app apart.</small></span></label>
+              <label class="check"><input type="radio" name="uEnvMode" value="none"><span><b>Do not bundle</b><small id="uEnvNone">Each person puts their own .env file in the app's data folder.</small></span></label>
+            </fieldset>
+            <p class="env-warn" id="uEnvWarn" role="note" hidden></p>
+          </section>
+          <details class="adv" id="uMore">
+            <summary>More settings <span class="opt">version, publisher, where to save</span></summary>
+            <div class="adv-body">
+              <div class="opt-grid" id="uOptions"></div>
+              <div class="two">
+                <div class="field"><label for="uVersion">Version</label><input id="uVersion" type="text" maxlength="20" spellcheck="false"></div>
+                <div class="field"><label for="uPublisher">Publisher <span class="opt">optional</span></label><input id="uPublisher" type="text" maxlength="80"></div>
+              </div>
+              <div class="field wide">
+                <label for="uOutDir">Destination folder <span class="opt">optional</span></label>
+                <div class="path-form">
+                  <input id="uOutDir" type="text" spellcheck="false" placeholder="Default: your Downloads folder">
+                  <button class="btn" type="button" id="uOutBrowse"><svg class="i"><use href="#i-folder"/></svg>Browse</button>
+                </div>
+                <p class="help">Must be outside your project folder.</p>
+              </div>
+            </div>
+          </details>
+          <div class="actions">
+            <p class="help"><span id="uOutHint">Saved to your Downloads folder.</span> <button class="link" type="button" id="uOutChange">Change</button></p>
+            <button class="btn btn-primary btn-lg" id="uBuild" type="submit">Build<svg class="i"><use href="#i-arrow"/></svg></button>
+          </div>
+        </form>
+        </div>
+      </div>
+
+      <div class="stage" data-stage="job" hidden></div>
     </section>
 
     <!-- ============================== BUILD ============================== -->
@@ -130,7 +281,7 @@
           <div class="slot-or" aria-hidden="true">or</div>
           <form class="path-form" id="bPathForm" autocomplete="off">
             <label class="sr" for="bPath">Folder path</label>
-            <input id="bPath" type="text" spellcheck="false" placeholder="Paste a folder path, press Enter">
+            <input id="bPath" type="text" spellcheck="false" placeholder="Paste a path here">
             <button class="btn" type="submit">Use path</button>
           </form>
         </div>
@@ -196,9 +347,18 @@
 
           <fieldset class="output-choice">
             <legend>What should it create?</legend>
-            <label class="choice"><input type="radio" name="outType" value="portable" checked><span><b>Portable app</b><small>One .exe file. Double-click to run it; nothing is installed.</small></span></label>
-            <label class="choice"><input type="radio" name="outType" value="installer"><span><b>Installer</b><small>A Setup program that installs the app on a PC with Start menu and desktop shortcuts. It can be removed from Windows settings. No administrator rights needed.</small></span></label>
+            <label class="choice"><input type="radio" name="outType" value="portable" checked><span><b>Portable EXE</b><small>One .exe file. Double-click to run it; nothing is installed.</small></span></label>
+            <label class="choice"><input type="radio" name="outType" value="folder"><span><b>Application folder</b><small>Unpacked folder with the .exe and its files. Starts faster, especially for server apps.</small></span></label>
+            <label class="choice"><input type="radio" name="outType" value="installer"><span><b>Installer</b><small>A Setup program that installs the app on a PC with Start menu and desktop shortcuts. Removable from Windows settings, no administrator rights needed.</small></span></label>
           </fieldset>
+          <div class="field wide">
+            <label for="rOutDir">Destination folder <span class="opt">optional</span></label>
+            <div class="path-form">
+              <input id="rOutDir" type="text" spellcheck="false" placeholder="Default: your Downloads folder">
+              <button class="btn" type="button" id="rOutBrowse"><svg class="i"><use href="#i-folder"/></svg>Browse</button>
+            </div>
+            <p class="help">Leave blank to save to your Downloads folder. Must be outside your source project folder.</p>
+          </div>
           <p class="help" id="rInstallerEngine" hidden></p>
           <div class="two" id="rInstallerFields" hidden>
             <div class="field"><label for="rVersion">Version</label><input id="rVersion" type="text" value="1.0.0" maxlength="20" spellcheck="false"></div>
@@ -225,7 +385,7 @@
           </details>
 
           <div class="actions">
-            <p class="help">Saved to your Downloads folder.</p>
+            <p class="help" id="rOutHint">Saved to your Downloads folder.</p>
             <button class="btn btn-primary btn-lg" id="bBuild" type="submit">Build EXE<svg class="i"><use href="#i-arrow"/></svg></button>
           </div>
         </form>
@@ -300,6 +460,19 @@
               <button class="link" type="button" id="sIconClear" hidden>Remove</button>
             </div>
           </div>
+          <fieldset class="output-choice" id="sOutTypeWrap" hidden>
+            <legend>What should it create?</legend>
+            <label class="choice"><input type="radio" name="sOut" value="installer" checked><span><b>Installer</b><small>A Setup program (uses Inno Setup, or a zip if Inno Setup is not installed).</small></span></label>
+            <label class="choice"><input type="radio" name="sOut" value="folder"><span><b>Application folder</b><small>Copies the built app folder directly to the destination with SHA-256 checksums.</small></span></label>
+          </fieldset>
+          <div class="field wide">
+            <label for="sOutDir">Destination folder <span class="opt">optional</span></label>
+            <div class="path-form">
+              <input id="sOutDir" type="text" spellcheck="false" placeholder="Default: your Downloads folder">
+              <button class="btn" type="button" id="sOutBrowse"><svg class="i"><use href="#i-folder"/></svg>Browse</button>
+            </div>
+            <p class="help">Leave blank to save to your Downloads folder. Must be outside your source project folder.</p>
+          </div>
         </div>
         <section class="env tauri" id="sPlan"></section>
       </div>
@@ -366,23 +539,32 @@
           </div>
           <fieldset class="output-choice">
             <legend>What should it create?</legend>
-            <label class="choice"><input type="radio" name="pyOut" value="portable" checked><span><b>Portable app</b><small>Double-click to run it; nothing is installed.</small></span></label>
+            <label class="choice"><input type="radio" name="pyOut" value="portable" checked><span><b>Portable EXE</b><small>One .exe file. Double-click to run it; nothing is installed.</small></span></label>
+            <label class="choice"><input type="radio" name="pyOut" value="folder"><span><b>Application folder</b><small>Unpacked folder with the .exe and its files. Starts faster than a single .exe.</small></span></label>
             <label class="choice"><input type="radio" name="pyOut" value="installer"><span><b>Installer</b><small>A Setup program with Start menu and desktop shortcuts. Removable from Windows settings, no administrator rights.</small></span></label>
           </fieldset>
+          <div class="field wide">
+            <label for="pyOutDir">Destination folder <span class="opt">optional</span></label>
+            <div class="path-form">
+              <input id="pyOutDir" type="text" spellcheck="false" placeholder="Default: your Downloads folder">
+              <button class="btn" type="button" id="pyOutBrowse"><svg class="i"><use href="#i-folder"/></svg>Browse</button>
+            </div>
+            <p class="help">Leave blank to save to your Downloads folder. Must be outside your source project folder.</p>
+          </div>
           <div class="two" id="pyInstallerFields" hidden>
             <div class="field"><label for="pyVersion">Version</label><input id="pyVersion" type="text" value="1.0.0" maxlength="20" spellcheck="false"></div>
             <div class="field"><label for="pyPublisher">Publisher <span class="opt">optional</span></label><input id="pyPublisher" type="text" maxlength="80"></div>
           </div>
           <fieldset class="switches">
             <legend>Options</legend>
-            <label class="check"><input type="checkbox" id="pyHide" checked><span><b>Hide the console window</b><small>Turn off for command-line programs that print output.</small></span><em class="prod-tag" title="Checked by default: the right choice for an app you give to other people.">Recommended for production</em><em class="dev-tag" title="Mostly useful for developers. The default is fine for most people.">For developers</em></label>
+            <label class="check"><input type="checkbox" id="pyHide" checked><span><b>Hide the console window</b><small>Turn off for command-line programs that print output.</small></span><em class="prod-tag" title="Checked by default: the right choice for an app you give to other people.">Recommended for production</em></label>
             <label class="check"><input type="checkbox" id="pySingle" checked><span><b>One single .exe file</b><small>Off makes a folder; it starts faster but has many files.</small></span><em class="prod-tag" title="Checked by default: the right choice for an app you give to other people.">Recommended for production</em></label>
             <label class="check"><input type="checkbox" id="pyOpt"><span><b>Optimise bytecode</b><small>Slightly smaller and faster; removes asserts and docstrings.</small></span><em class="dev-tag" title="Mostly useful for developers. The default is fine for most people.">For developers</em></label>
-            <label class="check"><input type="checkbox" id="pyIsolated" checked><span><b>Clean environment from requirements.txt</b><small>Builds with only the packages the project lists, so the result does not depend on this PC.</small></span><em class="prod-tag" title="Checked by default: the right choice for an app you give to other people.">Recommended for production</em><em class="dev-tag" title="Mostly useful for developers. The default is fine for most people.">For developers</em></label>
+            <label class="check"><input type="checkbox" id="pyIsolated" checked><span><b>Clean environment from requirements.txt</b><small>Builds with only the packages the project lists, so the result does not depend on this PC.</small></span><em class="prod-tag" title="Checked by default: the right choice for an app you give to other people.">Recommended for production</em></label>
             <label class="check"><input type="checkbox" id="pyAdmin"><span><b>Ask for administrator rights</b><small>The program shows the Windows permission prompt when it starts.</small></span></label>
           </fieldset>
           <div class="actions">
-            <p class="help">Saved to your Downloads folder.</p>
+            <p class="help" id="pyOutHint">Saved to your Downloads folder.</p>
             <button class="btn btn-primary btn-lg" type="submit">Build program<svg class="i"><use href="#i-arrow"/></svg></button>
           </div>
         </form>
@@ -414,7 +596,7 @@
           </div>
           <div class="actions">
             <p class="help" id="aGate"></p>
-            <button class="btn btn-primary btn-lg" type="submit" id="aBuild">Build APK<svg class="i"><use href="#i-arrow"/></svg></button>
+            <button class="btn btn-primary btn-lg" type="submit" id="aBuild" disabled>Build APK<svg class="i"><use href="#i-arrow"/></svg></button>
           </div>
         </form>
       </div>
@@ -437,6 +619,21 @@
 </div>
 
 <div class="toast-zone" id="toasts" role="status" aria-live="polite"></div>
+
+<!-- Asks before a tool is installed, then shows the install log -->
+<dialog class="dialog" id="toolDialog" aria-labelledby="toolTitle">
+  <div id="toolAsk">
+    <h2 id="toolTitle" class="job-title"></h2>
+    <p class="help" id="toolWhy"></p>
+    <dl class="facts" id="toolFacts"></dl>
+    <p class="env-warn" id="toolNote" hidden></p>
+    <div class="dialog-actions">
+      <button class="btn" type="button" id="toolCancel">Cancel</button>
+      <button class="btn btn-primary" type="button" id="toolGo">Accept and install</button>
+    </div>
+  </div>
+  <div id="toolJob" hidden></div>
+</dialog>
 
 <!-- Shared job panel: build progress as a strip of label tape, then the finished label -->
 <template id="tpl-job">

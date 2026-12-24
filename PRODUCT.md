@@ -25,7 +25,8 @@ PyInstaller, Electron or the command line. They use the tool a few times per pro
 
 ## Product Purpose
 
-Turn a project folder into a Windows desktop app in as few steps as possible: pick the folder, see what
+Turn any project folder or script (website, Python, Node.js, PowerShell, Batch, desktop app source) into a Windows
+program in as few steps as possible: pick the folder, see what
 was detected, press build, watch it work, get the `.exe`. Success is a first-time user producing a working
 `.exe` in under two minutes and understanding what happened if it fails.
 
@@ -40,7 +41,12 @@ a PHP runtime when needed, and proves the finished `.exe` starts and serves the 
 - A build takes 1-10 minutes, so the live log, progress and Cancel matter more than anything else on screen.
 - Machine requirements are uneven (Node, Java, Android SDK may be missing), so "what is missing and how to
   fix it" is part of the product.
-- Output lands in the user's Downloads folder; project records live in Documents\HTML2EXE.
+- One path for beginners: folder, name and icon, Build. Anything with a good default is folded. Errors say what is wrong and what to do
+  before they show a log.
+- Every result says what it is (true standalone, bundled runtime, runtime launcher) and what the other PC needs. A script
+  wrapper is never called standalone.
+- Tools are only installed after the person agreed, from a fixed list. Source folders are never changed: every build works on a copy or only reads.
+- Output lands in the user's Downloads folder, or another folder they pick; project records live in Documents\HTML2EXE.
 
 ## Capabilities and Constraints
 

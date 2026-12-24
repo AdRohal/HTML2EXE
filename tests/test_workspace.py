@@ -1,4 +1,5 @@
 import os
+import shutil
 import sys
 import tempfile
 import unittest
@@ -191,6 +192,79 @@ class BuildExeWrapperTests(unittest.TestCase):
         with mock.patch.object(exe_build, '_build_exe', lambda d, j: {'success': True}):
             exe_build.build_exe({'projectName': 'App', 'projectId': 'App', 'options': {'keepWorkFiles': True}}, jobs.Job('t'))
         self.assertTrue(os.path.isfile(os.path.join(build, 'stage', 'a.js')))
+
+
+class OutputDirTests(unittest.TestCase):
+    def test_defaults_to_downloads_when_blank(self):
+        self.assertEqual(workspace.resolve_output_dir(''), workspace.downloads_root())
+        self.assertEqual(workspace.resolve_output_dir('   '), workspace.downloads_root())
+
+    def test_accepts_separate_folder_and_rejects_source_or_subfolder(self):
+        src = tempfile.mkdtemp(prefix='h2e-out-src-')
+        out = tempfile.mkdtemp(prefix='h2e-out-dst-')
+        self.assertEqual(workspace.resolve_output_dir(out, src), os.path.abspath(out))
+        with self.assertRaises(ValueError):
+            workspace.resolve_output_dir(src, src)
+        with self.assertRaises(ValueError):
+            workspace.resolve_output_dir(os.path.join(src, 'dist'), src)
+        f = write(out, 'file.txt')
+        with self.assertRaises(ValueError):
+            workspace.resolve_output_dir(f, src)
+        for bad in ('Apps', os.path.join(f, 'x')):                  # a relative path, and one nobody can write to
+            with self.assertRaises(ValueError):
+                workspace.resolve_output_dir(bad, src)
+
+
+class AppFolderTests(unittest.TestCase):
+    """An application folder is delivered as a whole, so it must never land on something that is not ours."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp(prefix='h2e-appfolder-')
+        self.addCleanup(shutil.rmtree, self.root, True)
+
+    def make(self, rel, text='x'):
+        path = os.path.join(self.root, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, 'w', encoding='utf-8') as fh:
+            fh.write(text)
+        return path
+
+    def test_refuses_the_source_folder_and_its_parents(self):
+        self.make('MyApp/main.py')
+        self.make('MyApp/src/deep.py')
+        dest = os.path.join(self.root, 'MyApp')
+        for source in (dest, os.path.join(dest, 'src')):
+            with self.assertRaisesRegex(ValueError, 'source'):
+                workspace.check_app_folder(dest, source, ('MyApp.exe', '_internal'))
+        self.assertTrue(os.path.isfile(os.path.join(dest, 'main.py')))
+
+    def test_refuses_a_folder_it_did_not_make(self):
+        self.make('MyApp/photos.txt')
+        dest = os.path.join(self.root, 'MyApp')
+        with self.assertRaisesRegex(ValueError, 'already exists'):
+            workspace.check_app_folder(dest, '', ('MyApp.exe', '_internal'))
+
+    def test_replaces_an_earlier_build(self):
+        self.make('MyApp/MyApp.exe', 'old')
+        self.make('MyApp/_internal/stale.dll')
+        self.make('build/MyApp/MyApp.exe', 'new')
+        self.make('build/MyApp/_internal/fresh.dll')
+        dest = os.path.join(self.root, 'MyApp')
+        workspace.check_app_folder(dest, '', ('MyApp.exe', '_internal'))
+        workspace.deliver_app_folder(os.path.join(self.root, 'build', 'MyApp'), dest)
+        with open(os.path.join(dest, 'MyApp.exe'), encoding='utf-8') as fh:
+            self.assertEqual(fh.read(), 'new')
+        self.assertEqual(os.listdir(os.path.join(dest, '_internal')), ['fresh.dll'])
+        self.assertEqual(sorted(os.listdir(self.root)), ['MyApp', 'build'])
+
+    def test_working_copy_never_takes_over_a_folder_of_the_user(self):
+        self.make('Mine/photos.txt')
+        self.assertNotEqual(workspace.working_copy_path('Mine', '', self.root), os.path.join(self.root, 'Mine'))
+        self.assertEqual(workspace.working_copy_path('Free', '', self.root), os.path.join(self.root, 'Free'))
+        self.make('Ours/' + workspace.MARKER)
+        self.assertEqual(workspace.working_copy_path('Ours', '', self.root), os.path.join(self.root, 'Ours'))
+        own = os.path.join(self.root, 'Mine')
+        self.assertEqual(workspace.working_copy_path('Mine', own, self.root), own)
 
 
 if __name__ == '__main__':

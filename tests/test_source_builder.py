@@ -2,8 +2,10 @@ import base64
 import io
 import json
 import os
+import shutil
 import tempfile
 import unittest
+from unittest import mock
 
 from h2e import source_builder as s
 from h2e import tauri_builder as t
@@ -20,6 +22,10 @@ class SourceBuilderTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = self.tmp.name
+        env = mock.patch.dict(os.environ, {'LOCALAPPDATA': self.root + '-local'})       # build copies go there
+        env.start()
+        self.addCleanup(shutil.rmtree, self.root + '-local', True)
+        self.addCleanup(env.stop)
 
     def tearDown(self):
         self.tmp.cleanup()

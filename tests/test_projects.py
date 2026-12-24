@@ -73,6 +73,21 @@ class CreateProjectTests(unittest.TestCase):
         self.assertEqual([p['id'] for p in res['projects']], ['Listed'])
         self.assertEqual(res['projects'][0]['author'], 'me')
 
+    def test_source_to_exe_builds_are_listed(self):
+        folder = os.path.join(self.home, 'src', 'tool')
+        os.makedirs(folder)
+        made = {'success': True, 'path': os.path.join(self.home, 'Tool.exe'), 'bytes': 1048576, 'kind': 'portable'}
+        body = {'folderPath': folder, 'kind': 'dotnet', 'project': 'Tool', 'name': 'My Tool', 'version': '2.0.0', 'outputType': 'portable',
+                'command': 'dotnet publish', 'iconData': 'data:x'}
+        with mock.patch.object(builder.source_builder, 'build', return_value=made):
+            status, res = self.call('POST', '/api/build-source', body)
+        self.assertEqual((status, res['success']), (200, True))
+        listed = self.call('GET', '/api/projects')[1]['projects'][0]
+        self.assertEqual((listed['name'], listed['kind'], listed['backendId'], listed['app'], listed['version']),
+                         ('My Tool', 'universal', 'source', {'kind': 'dotnet', 'project': 'Tool'}, '2.0.0'))
+        self.assertEqual((listed['options']['options'], listed['options']['outputType'], listed['analysis']['frameworkLabel']),
+                         ({'command': 'dotnet publish'}, 'portable', '.NET'))
+
     def test_recreating_does_not_overwrite_user_edits(self):
         _, res = self.call('POST', '/api/create-project', {'name': 'Keep', 'template': 'blank'})
         index = os.path.join(res['downloadFolder'], 'index.html')

@@ -14,7 +14,6 @@ import argparse
 import subprocess
 import shutil
 import webbrowser
-from datetime import datetime
 import tkinter as tk
 from tkinter import filedialog
 import secrets
@@ -25,14 +24,18 @@ if sys.stdout and hasattr(sys.stdout, 'reconfigure'):
 if sys.stderr and hasattr(sys.stderr, 'reconfigure'):
     sys.stderr.reconfigure(encoding='utf-8')
 
-from h2e import dashboard, iconfinder, jobs, python_builder, syscheck, templates  # noqa: E402
+from h2e import dashboard, iconfinder, jobs, projects, python_builder, syscheck  # noqa: E402
 from h2e import secrets as envsecrets  # noqa: E402
-from h2e import source_builder  # noqa: E402
+from h2e import source_builder, tauri_builder  # noqa: E402
+from h2e import tool_installer  # noqa: E402
 from h2e import workspace  # noqa: E402
+from h2e.backends import registry, source_backend  # noqa: E402
 from h2e.analyzer import ProjectAnalyzer, walk_project  # noqa: E402
 from h2e.android_builder import AndroidBuilder  # noqa: E402
 from h2e.exe_build import build_exe  # noqa: E402
-from h2e.security import API_TOKEN, is_safe_project_id, project_dir_for  # noqa: E402
+from h2e.explain import explain  # noqa: E402
+from h2e.security import API_TOKEN, is_safe_project_id, project_dir_for  # noqa: E402,F401
+from h2e.window import Controls  # noqa: E402
 
 
 def _pywebview_version():
@@ -42,6 +45,10 @@ def _pywebview_version():
         return version('pywebview')
     except Exception:
         return 'unknown'
+
+
+class LocalServer(ThreadingHTTPServer):
+    request_queue_size = 128                # the default of 5 refuses files when the page loads many at once
 
 
 class BuilderHTTPHandler(SimpleHTTPRequestHandler):
@@ -165,7 +172,38 @@ class BuilderHTTPHandler(SimpleHTTPRequestHandler):
     
     query = {}
 
-    ASYNC_ENDPOINTS = ('build-project', 'convert-python-to-exe', 'build-android', 'build-source')
+    @staticmethod
+    def remember_source_build(folder, data, result):
+        """List an app made with Source to EXE under Projects; Rebuild opens it in Build App."""
+        kind = str(data.get('kind') or '')
+        name = str(data.get('name') or '').strip() or (tauri_builder.product(folder)[0] if kind == 'tauri' else os.path.basename(os.path.abspath(folder)))
+        config = {'name': name, 'version': data.get('version'), 'publisher': data.get('publisher'), 'outputDir': data.get('outputDir'),
+                  'outputType': data.get('outputType') or ('folder' if kind == 'rust' else 'installer'),
+                  'options': {k: data[k] for k in ('command', 'output', 'program', 'exclude') if data.get(k)}}
+        size = {'exePath': result.get('exePath') or result.get('path', ''), 'kind': result.get('kind', 'installer'),
+                'sizeMb': round(result.get('bytes', 0) / 1048576, 1)}
+        projects.remember_app(name, folder, 'custom' if kind == 'custom' else 'source', source_backend.LABELS.get(kind, 'Desktop app'), config, size,
+                              {'kind': kind, 'project': str(data.get('project') or '')})
+
+    ASYNC_ENDPOINTS = ('build-project', 'convert-python-to-exe', 'build-android', 'build-source', 'build-universal',
+                       'install-tool')
+
+    @staticmethod
+    def _run_built(job_id):
+        job = jobs.get_job(job_id)
+        if not job or job.kind not in BuilderHTTPHandler.ASYNC_ENDPOINTS or job.kind == 'install-tool' or job.status != 'done':
+            return {'success': False, 'error': 'That build is not known any more. Open its folder instead.'}
+        path = str((job.result or {}).get('exePath') or '')
+        if not path.lower().endswith(('.exe', '.msi')) or not os.path.isfile(path):
+            return {'success': False, 'error': 'The program is not there any more. Was it moved or deleted?'}
+        os.environ['PYINSTALLER_RESET_ENVIRONMENT'] = '1'         # the app must not think it is a part of the builder
+        try:
+            os.startfile(path, cwd=os.path.dirname(path))
+        except OSError as exc:
+            return {'success': False, 'error': f'Windows did not start it: {exc.strerror or exc}'}
+        finally:
+            os.environ.pop('PYINSTALLER_RESET_ENVIRONMENT', None)
+        return {'success': True}
 
     def _start_async(self, endpoint, body):
         """Run a long endpoint as a background job and return its id."""
@@ -177,6 +215,11 @@ class BuilderHTTPHandler(SimpleHTTPRequestHandler):
             data, status = responder.captured or ({'success': False, 'error': 'No result'}, 500)
             if status >= 400 and not data.get('error'):
                 data['error'] = f'Failed (HTTP {status})'
+            if endpoint != 'install-tool' and data.get('error') and not data.get('explain') and not job.cancel_requested:
+                why = explain(job.snapshot()['lines'], data['error'])
+                if why and why['tool']:                           # offer to install it, unless it is there already
+                    why['tool'] = None if tool_installer.find(why['tool']) else tool_installer.describe(why['tool'], 'The build needs it.')
+                data['explain'] = why
             return data
         job = jobs.start_job(endpoint, run)
         self.send_json({'success': True, 'jobId': job.id})
@@ -194,7 +237,7 @@ class BuilderHTTPHandler(SimpleHTTPRequestHandler):
             if endpoint == 'projects' and method == 'GET':
                 # List all existing projects from Documents/HTML2EXE folder
                 try:
-                    projects = []
+                    found = []
                     user_home = os.path.expanduser('~')
                     projects_dir = os.path.join(user_home, 'Documents', 'HTML2EXE')
                     
@@ -210,6 +253,8 @@ class BuilderHTTPHandler(SimpleHTTPRequestHandler):
                                 # Check if it has project.json
                                 project_json_path = os.path.join(project_path, 'project.json')
                                 project_meta = {}
+                                if not os.path.isfile(project_json_path):
+                                    continue                       # only caches of a build that never finished
                                 
                                 print(f"  ✓ Loading: {project_name}")
                                 
@@ -230,18 +275,22 @@ class BuilderHTTPHandler(SimpleHTTPRequestHandler):
                                     'version': project_meta.get('version', 'unknown'),
                                     'author': project_meta.get('author', ''),
                                     'created': project_meta.get('created', ''),
+                                    'kind': project_meta.get('kind', ''),
+                                    'backendId': project_meta.get('backendId', ''),
+                                    'options': project_meta.get('options') or {},
+                                    'app': project_meta.get('app') or {},
                                     'analysis': project_meta.get('analysis', {
                                         'projectType': 'Unknown',
                                         'frameworks': [],
                                         'technologies': []
                                     })
                                 }
-                                projects.append(project_info)
+                                found.append(project_info)
                     else:
                         print(f"  Projects directory does not exist yet")
                     
-                    print(f"Returning {len(projects)} project(s)\n")
-                    self.send_json({'success': True, 'projects': projects})
+                    print(f"Returning {len(found)} project(s)\n")
+                    self.send_json({'success': True, 'projects': found})
                 except Exception as e:
                     print(f"❌ Error listing projects: {e}")
                     self.send_json({'error': str(e)}, 500)
@@ -290,21 +339,30 @@ class BuilderHTTPHandler(SimpleHTTPRequestHandler):
             elif endpoint == 'browse-folder' and method == 'POST':
                 # Open Windows folder browser dialog
                 try:
+                    data = json.loads(body) if body else {}
+                    title = str(data.get('title') or 'Select a folder')[:120]
+                    initial = str(data.get('initialDir') or '').strip()
+                    if not initial or not os.path.isdir(initial):
+                        initial = os.path.expanduser('~')
                     # Hide the root window
                     root = tk.Tk()
                     root.withdraw()
                     root.attributes('-topmost', True)
                     
-                    # Open folder dialog
-                    folder_path = filedialog.askdirectory(
-                        title='Select a folder containing your HTML project',
-                        initialdir=os.path.expanduser('~')
-                    )
+                    # Open folder dialog, or a file dialog for a single script
+                    if data.get('file') is True:
+                        folder_path = filedialog.askopenfilename(title=title, initialdir=initial, filetypes=[
+                            ('Scripts', ' '.join('*' + ext for ext in registry.SCRIPT_TYPES))])
+                    else:
+                        folder_path = filedialog.askdirectory(
+                            title=title,
+                            initialdir=initial
+                        )
                     
                     root.destroy()
                     
                     if folder_path:
-                        self.send_json({'success': True, 'folderPath': folder_path})
+                        self.send_json({'success': True, 'folderPath': os.path.normpath(folder_path)})
                     else:
                         self.send_json({'success': False, 'cancelled': True})
                 except Exception as e:
@@ -347,133 +405,36 @@ class BuilderHTTPHandler(SimpleHTTPRequestHandler):
                 self.send_json({'success': bool(job)})
 
             elif endpoint == 'create-project' and method == 'POST':
-                # Create/register a new project
-                if body:
+                # Create/register a new project. See h2e/projects.py
+                if not body:
+                    self.send_json({'error': 'No project data provided'}, 400)
+                else:
                     try:
-                        data = json.loads(body)
-                        project_name = data.get('name', '')
-                        folder_path = data.get('folderPath', '')
-                        author = data.get('author', '')
-                        version = data.get('version', '1.0.0')
-                        description = data.get('description', '')
-                        
-                        print(f"\n{'='*60}")
-                        print(f"📦 CREATING PROJECT: {project_name}")
-                        print(f"{'='*60}")
-                        print(f"Source folder: {folder_path}")
-                        print(f"Author: {author}")
-                        print(f"Version: {version}")
-                        
-                        if not project_name:
-                            self.send_json({'error': 'Project name is required'}, 400)
-                            return
-                        if not is_safe_project_id(project_name):
-                            self.send_json({'error': 'Project name cannot contain any of: / : * ? " < > | or a backslash'}, 400)
-                            return
-
-                        # Get user's Downloads and Documents folders
-                        user_home = os.path.expanduser('~')
-                        downloads_dir = os.path.join(user_home, 'Downloads', project_name)
-                        documents_dir = os.path.join(user_home, 'Documents', 'HTML2EXE')
-                        metadata_dir = os.path.join(documents_dir, project_name)
-                        
-                        print(f"\n📁 Creating directories...")
-                        print(f"  Downloads path: {downloads_dir}")
-                        print(f"  Metadata path: {metadata_dir}")
-                        
-                        # Create necessary directories
-                        os.makedirs(downloads_dir, exist_ok=True)
-                        os.makedirs(metadata_dir, exist_ok=True)
-                        
-                        print(f"✅ Directories created")
-                        
-                        # "Create Project" without a source folder: start from a template
-                        if not folder_path:
-                            if not os.path.isfile(os.path.join(downloads_dir, 'index.html')):
-                                templates.write_template(downloads_dir, str(data.get('template') or 'blank'))
-                                print(f"  Created '{data.get('template') or 'blank'}' template files")
-                            analysis_folder = downloads_dir
-                        else:
-                            analysis_folder = folder_path
-
-                        # Analyze project for framework and version info
-                        analyzer = ProjectAnalyzer(analysis_folder)
-                        analysis = analyzer.analyze()
-                        
-                        # Create project.json metadata in Documents
-                        project_meta = {
-                            'name': project_name,
-                            'author': author,
-                            'version': version,
-                            'description': description,
-                            'sourceFolder': analysis_folder,
-                            'downloadFolder': downloads_dir,
-                            'created': datetime.now().isoformat(),
-                            'analysis': analysis
-                        }
-                        
-                        # Write project metadata
-                        metadata_file = os.path.join(metadata_dir, 'project.json')
-                        print(f"\n💾 Saving metadata to: {metadata_file}")
-                        with open(metadata_file, 'w', encoding='utf-8') as f:
-                            json.dump(project_meta, f, indent=2, ensure_ascii=False)
-                        
-                        print(f"✅ Metadata saved")
-                        
-                        # Temporary working copy in Downloads (deleted after the build; see h2e/workspace.py)
-                        same_folder = bool(folder_path) and os.path.realpath(folder_path) == os.path.realpath(downloads_dir)
-                        if folder_path and os.path.isdir(folder_path) and not same_folder:
-                            print("\nPreparing the working copy...")
-                            copied = workspace.sync_working_copy(folder_path, downloads_dir, log=print)
-                            print(f"Copied {copied} items")
-
-                        print(f"\n{'='*60}")
-                        print(f"✨ PROJECT CREATED SUCCESSFULLY!")
-                        print(f"{'='*60}\n")
-                        
-                        self.send_json({
-                            'success': True, 
-                            'message': f'Project "{project_name}" created successfully!', 
-                            'downloadFolder': downloads_dir,
-                            'metadataFolder': metadata_dir
-                        })
+                        self.send_json(*projects.create(json.loads(body)))
                     except Exception as e:
-                        print(f"\n❌ ERROR: {str(e)}")
                         import traceback
                         traceback.print_exc()
                         self.send_json({'error': f'Failed to create project: {str(e)}'}, 500)
-                else:
-                    self.send_json({'error': 'No project data provided'}, 400)
-            
-            elif endpoint == 'minimize-window' and method == 'POST':
-                """Minimize the window"""
+
+            elif endpoint in ('minimize-window', 'maximize-window', 'drag-window') and method == 'POST':
+                # The title bar and edges of the page. See h2e/window.py
+                controls = getattr(BuilderHTTPHandler, 'window_controls', None)
                 try:
-                    if hasattr(BuilderHTTPHandler, 'window_instance') and BuilderHTTPHandler.window_instance:
-                        BuilderHTTPHandler.window_instance.minimize()
-                        self.send_json({'success': True, 'message': 'Window minimized'})
-                    else:
+                    if controls is None:
                         self.send_json({'success': False, 'message': 'Window instance not available'})
-                except Exception as e:
-                    self.send_json({'error': f'Failed to minimize window: {str(e)}'}, 500)
-            
-            elif endpoint == 'maximize-window' and method == 'POST':
-                """Maximize/toggle fullscreen the window"""
-                try:
-                    if hasattr(BuilderHTTPHandler, 'window_instance') and BuilderHTTPHandler.window_instance:
-                        window = BuilderHTTPHandler.window_instance
-                        # Toggle between normal and maximized state
-                        if hasattr(window, 'toggle_fullscreen'):
-                            window.toggle_fullscreen()
-                        else:
-                            # Fallback: use set_fullscreen
-                            current_state = getattr(window, 'fullscreen', False)
-                            window.set_fullscreen(not current_state)
-                        self.send_json({'success': True, 'message': 'Window toggled'})
+                        return
+                    if endpoint == 'minimize-window':
+                        controls.minimize()
+                    elif endpoint == 'maximize-window':
+                        controls.toggle_maximize()
                     else:
-                        self.send_json({'success': False, 'message': 'Window instance not available'})
+                        controls.drag((json.loads(body) if body else {}).get('part'))
+                    self.send_json({'success': True})
+                except ValueError as e:
+                    self.send_json({'error': str(e)}, 400)
                 except Exception as e:
-                    self.send_json({'error': f'Failed to maximize window: {str(e)}'}, 500)
-            
+                    self.send_json({'error': f'The window did not respond: {e}'}, 500)
+
             elif endpoint == 'close-window' and method == 'POST':
                 """Close the application"""
                 try:
@@ -529,8 +490,40 @@ class BuilderHTTPHandler(SimpleHTTPRequestHandler):
                             apps.append({**app, 'problems': [f'Could not read this app: {exc}']})
                     self.send_json({'success': True, 'folder': os.path.abspath(folder), 'apps': apps})
                 else:
-                    result = source_builder.build(folder, str(data.get('kind', '')), data.get('exclude') or [], options=data)
+                    result = source_builder.build(folder, str(data.get('kind', '')), data.get('exclude') or [],
+                                                  out_dir=str(data.get('outputDir') or '').strip(), options=data)
+                    if result['success']:
+                        self.remember_source_build(folder, data, result)
                     self.send_json(result, 200 if result['success'] else 500)
+
+            elif endpoint == 'inspect-folder' and method == 'POST':
+                # What is in this folder, and what could be built from it? Reads only. See h2e/backends/
+                data = json.loads(body) if body else {}
+                try:
+                    self.send_json(registry.inspect_folder(data.get('folderPath') or '', data.get('only')))
+                except (FileNotFoundError, ValueError) as exc:
+                    self.send_json({'success': False, 'error': str(exc)}, 400)
+
+            elif endpoint == 'build-universal' and method == 'POST':
+                data = json.loads(body) if body else {}
+                try:
+                    result = registry.build(data.get('backendId'), data.get('candidate') or {}, data.get('config') or {},
+                                            jobs.current_job() or jobs.Job('universal'))
+                except ValueError as exc:
+                    result = {'success': False, 'error': str(exc)}
+                self.send_json(result, 200 if result['success'] else 400)
+
+            elif endpoint == 'run-built' and method == 'POST':
+                # Starts what a finished build made. The page sends the id of the build, never a path
+                data = json.loads(body) if body else {}
+                result = self._run_built(str(data.get('jobId') or ''))
+                self.send_json(result, 200 if result['success'] else 400)
+
+            elif endpoint == 'install-tool' and method == 'POST':
+                # Only ids from the fixed list in h2e/tool_installer.py; never a command from the page
+                data = json.loads(body) if body else {}
+                result = tool_installer.install(data.get('toolId'), data.get('acceptedLicense'))
+                self.send_json(result, 200 if result['success'] else 400)
 
             elif endpoint == 'env-scan' and method == 'POST':
                 data = json.loads(body) if body else {}
@@ -720,7 +713,10 @@ class HTMLToEXEBuilder:
         self.server_url = f"http://localhost:{port}"
         
         # Create projects directory if it doesn't exist
-        os.makedirs(self.projects_dir, exist_ok=True)
+        try:
+            os.makedirs(self.projects_dir, exist_ok=True)
+        except OSError:                                          # installed for everyone in Program Files
+            pass
     
     def start_server(self):
         """Start HTTP server"""
@@ -736,7 +732,7 @@ class HTMLToEXEBuilder:
         
         # Threaded: one slow request (a big folder scan, the native folder dialog) must not freeze
         # the window, the job log polling or the title-bar buttons.
-        server = ThreadingHTTPServer(('localhost', self.port), BuilderHTTPHandler)
+        server = LocalServer(('localhost', self.port), BuilderHTTPHandler)
         server.daemon_threads = True
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
@@ -782,11 +778,13 @@ class HTMLToEXEBuilder:
             resizable=True,
             min_size=(1024, 600),
             frameless=True,
+            easy_drag=False,                                    # only the title bar moves the window, not the whole page
             background_color='#0f172a'
         )
         
         # Store window instance for API access
         BuilderHTTPHandler.window_instance = window
+        BuilderHTTPHandler.window_controls = Controls(window)
         
         try:
             webview.start(debug=False)
@@ -866,6 +864,8 @@ def main():
     
     args = parser.parse_args()
     
+    from h2e import own_tools
+    own_tools.use_node()                                         # the Node.js this builder downloaded, when the PC has none of its own
     builder = HTMLToEXEBuilder(projects_dir=args.projects, port=args.port)
     
     user_home = os.path.expanduser('~')

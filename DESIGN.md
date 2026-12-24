@@ -278,6 +278,7 @@ Four radii: 4px for tiny tags (nav count, BETA), 6px for chips, small buttons, p
 - Under it: a one-line "now doing" note in 13px Slate Gray, then the log.
 
 ### Finished Label (signature)
+- In Build App the log is folded while building; one plain sentence under the tape says what is happening. A failure leads with a 20px headline (what is wrong) and one sentence (what to do).
 - A 12px-radius card with Panel shadow. A 34px strip in tape caps carries the outcome: Deep Violet while neutral, Mint with navy text for Done, Coral for Failed, Raised Slate for Cancelled. The body shows the exe name in 28px tape face, meta (13px, values in Mist), the path in a mono well, and actions. The Build log sits below as a collapsible card with a Log Well pre; log lines tint amber for commands, soft red for errors, soft green for success.
 
 ### Tables and System Rows

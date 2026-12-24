@@ -11,6 +11,8 @@ folder, and sits directly inside the Downloads folder is ever removed.
 import os
 import shutil
 import stat
+import tempfile
+import time
 
 from . import secrets
 
@@ -26,6 +28,120 @@ CACHE_FILES = ('.h2e-stamp.json',)
 
 def downloads_root():
     return os.path.join(os.path.expanduser('~'), 'Downloads')
+
+
+def resolve_output_dir(output_dir='', source_folder=''):
+    """Validate and return the destination folder for build outputs (defaults to Downloads).
+
+    Refuses to write directly into or inside the source project folder so source files stay unchanged.
+    """
+    raw = str(output_dir or '').strip()
+    if not raw:
+        return downloads_root()
+    if not os.path.isabs(raw):
+        raise ValueError('Give the whole path of the output folder, such as D:\\Apps.')
+    dest = os.path.abspath(raw)
+    if os.path.isfile(dest):
+        raise ValueError('The output path is a file, not a folder.')
+    if source_folder:
+        real_src = os.path.realpath(os.path.abspath(source_folder))
+        real_dest = os.path.realpath(dest)
+        try:
+            inside = os.path.commonpath([real_src, real_dest]) == real_src
+        except ValueError:
+            inside = False
+        if inside:
+            raise ValueError('Choose an output folder outside your source project folder so source files stay unchanged.')
+    new = not os.path.isdir(dest)
+    try:                                                         # found out now, not after a long build
+        os.makedirs(dest, exist_ok=True)
+        with tempfile.TemporaryFile(dir=dest):
+            pass
+        if new:                                                  # a refused build leaves no empty folder
+            os.rmdir(dest)
+    except OSError as exc:
+        raise ValueError(f'The builder cannot save in {dest}. Choose another output folder.') from exc
+    return dest
+
+
+def deliver_file(built, dest):
+    """Move a checked program to where the person wants it. The old one stays until the new one is complete."""
+    part = dest + '.part'
+    shutil.copy2(built, part)
+    for left in range(15, -1, -1):
+        try:
+            os.replace(part, dest)
+            break
+        except PermissionError:
+            if not left:
+                os.remove(part)
+                raise RuntimeError(f'The old version of {os.path.basename(dest)} is still open. Close it, then build again.') from None
+            time.sleep(0.2)
+    os.remove(built)
+    return dest
+
+
+def check_app_folder(dest, source_folder, signs):
+    """Refuse to replace ``dest`` with an application folder unless that is safe. Raises ``ValueError``.
+
+    A build replaces the whole folder, so it must not be the source project (or hold it), and when it already exists
+    it must be an earlier build: ``signs`` are the names every such build contains.
+    """
+    real = os.path.realpath(dest)
+    if source_folder:
+        source = os.path.realpath(source_folder)
+        if source == real or source.startswith(real.rstrip(os.sep) + os.sep):
+            raise ValueError(f'The app folder would replace your source folder ({dest}). Choose another destination '
+                             'folder or another app name.')
+    if os.path.isfile(dest):
+        raise ValueError(f'{dest} is a file. Choose another destination folder or another app name.')
+    if os.path.isdir(dest) and os.listdir(dest) and not os.path.isfile(os.path.join(dest, MARKER)) \
+            and not all(os.path.exists(os.path.join(dest, name)) for name in signs):
+        raise ValueError(f'{dest} already exists and is not an earlier build of this app, so it is left alone. '
+                         'Choose another destination folder or another app name.')
+
+
+def deliver_app_folder(built, dest):
+    """Move a finished application folder to ``dest``; the earlier build is deleted only once the new one is there."""
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    old = ''
+    if os.path.isdir(dest):
+        old = dest + '.h2e-old'
+        if os.path.isdir(old):
+            _rmtree(old)
+        try:
+            os.rename(dest, old)
+        except OSError as exc:
+            raise RuntimeError(f'{dest} is in use. Close the app (and any window showing that folder), '
+                               'then build again.') from exc
+    try:
+        shutil.move(built, dest)
+    except OSError as exc:
+        if os.path.isdir(dest):
+            _rmtree(dest)
+        if old:
+            os.rename(old, dest)
+        raise RuntimeError(f'The app folder could not be written to {dest}: {exc}') from exc
+    if old:
+        _rmtree(old)
+    return dest
+
+
+def folder_size(folder):
+    return sum(os.path.getsize(os.path.join(r, f)) for r, _d, fs in os.walk(folder) for f in fs)
+
+
+def working_copy_path(name, source, root=None):
+    """Where the temporary copy of a project goes: ``Downloads\\<name>``, unless that folder is somebody else's.
+
+    Syncing deletes everything the source does not have, so an existing folder without our marker is never used.
+    """
+    path = os.path.join(root or downloads_root(), name)
+    if source and os.path.realpath(source) == os.path.realpath(path):
+        return path
+    if os.path.isdir(path) and os.listdir(path) and not os.path.isfile(os.path.join(path, MARKER)):
+        return path + '.h2e-work'
+    return path
 
 
 def _ignore(folder, names):
@@ -111,6 +227,15 @@ def _drop(path):
             os.remove(path)
         except OSError:
             pass
+
+
+def _drop_read_only(path):
+    """Delete a file even when it is read-only, as git's own files are."""
+    try:
+        os.remove(path)
+    except PermissionError:
+        os.chmod(path, 0o666)
+        os.remove(path)
 
 
 def can_remove(working, source, root=None):

@@ -11,7 +11,7 @@ import time
 
 from .security import project_dir_for, projects_root
 
-APP_VERSION = '2.7.1'
+APP_VERSION = '2.8.0'
 
 
 def record_build(metadata_dir, result):
@@ -37,6 +37,13 @@ def record_for_project(project_id, result):
         record_build(folder, result)
 
 
+def _label(meta):
+    analysis = meta.get('analysis') or {}
+    if analysis.get('framework') == 'python':
+        return 'Python'
+    return analysis.get('frameworkLabel') or 'Website' if meta.get('kind') == 'universal' else 'Website'
+
+
 def stats():
     root = projects_root()
     projects, built, sizes, recent = 0, 0, [], []
@@ -59,12 +66,12 @@ def stats():
             if exe and os.path.isfile(exe):
                 built += 1
                 try:
-                    sizes.append(os.path.getsize(exe) / (1024 * 1024))
+                    sizes.append(last['sizeMb'] if last.get('kind') == 'folder' and last.get('sizeMb') else os.path.getsize(exe) / (1024 * 1024))
                 except OSError:
                     pass
                 recent.append({'name': meta.get('name', name), 'exePath': exe, 'kind': last.get('kind', 'portable'),
                                'sizeMb': round(sizes[-1], 1) if sizes else None, 'at': last.get('at', ''),
-                               'python': (meta.get('analysis') or {}).get('framework') == 'python'})
+                               'label': _label(meta)})
     recent.sort(key=lambda r: r['at'], reverse=True)
     return {
         'success': True, 'version': APP_VERSION, 'projects': projects, 'pythonProjects': python_projects,

@@ -1,7 +1,7 @@
 """Tauri desktop apps (a React/web front end in src/ plus a Rust back end in src-tauri/).
 
 Packing only the web files would drop the back end, so these projects are built with the project's own
-Tauri CLI, in the project folder (that also reuses the compiled Rust cache). Only what the app compiles
+Tauri CLI, in a private copy of the project (h2e/source_copy.py) that keeps the compiled Rust cache. Only what the app compiles
 in is shipped: the built front end, the Rust program and the files listed in bundle.resources.
 """
 import base64
@@ -12,6 +12,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import tempfile
 
 from h2e import iconfinder, jobs
@@ -23,6 +24,15 @@ BIG = 20 * 1024 * 1024
 
 def _conf_path(folder):
     return os.path.join(folder, 'src-tauri', 'tauri.conf.json')
+
+
+def uses_gnu():
+    """Rust can also be set up with the GNU compiler, which needs no Visual Studio."""
+    try:
+        return 'host: x86_64-pc-windows-gnu' in subprocess.run(['rustc', '-vV'], capture_output=True, text=True, timeout=30,
+                                                               creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0)).stdout
+    except (OSError, subprocess.SubprocessError):
+        return False
 
 
 def is_tauri(folder):
@@ -49,10 +59,12 @@ def _json(path):
 
 def _read(path):
     try:
-        with open(path, encoding='utf-8', errors='replace') as f:
-            return f.read()
+        with open(path, 'rb') as f:
+            data = f.read()
     except OSError:
         return ''
+    text = data.decode('utf-16' if data[:2] in (b'\xff\xfe', b'\xfe\xff') else 'utf-8', errors='replace')     # Visual Studio can save UTF-16
+    return text.replace('\r\n', '\n').replace('\r', '\n')
 
 
 def product(folder):
@@ -101,6 +113,38 @@ def missing_resources(folder):
     return [r for r in resources if not any(c in r for c in '*?[') and not os.path.exists(os.path.join(base, r))]
 
 
+def beside_program(folder):
+    """What a Tauri app expects next to its .exe: ``[(source, place)]``, by the same rules as Tauri itself.
+
+    Resources keep their path (``..`` becomes ``_up_``); extra programs (externalBin) lose the target name they are stored with.
+    """
+    base, out = os.path.join(folder, 'src-tauri'), []
+    plain = _bundle(_json(_conf_path(folder)))
+    windows = _bundle(_json(os.path.join(base, 'tauri.windows.conf.json')))   # Tauri puts this one on top
+    resources = windows.get('resources', plain.get('resources')) or []
+    pairs = resources.items() if isinstance(resources, dict) else [(r, None) for r in resources]
+
+    def keep(path):
+        return '/'.join('_up_' if part == '..' else part for part in os.path.normpath(path).split(os.sep) if part != '.')
+
+    for pattern, place in pairs:
+        full = os.path.join(base, pattern)
+        if os.path.isdir(full):
+            for root, _dirs, files in os.walk(full):
+                for name in files:
+                    path = os.path.join(root, name)
+                    out.append((path, keep(os.path.relpath(path, base)) if place is None else f'{place}/{os.path.relpath(path, full)}'))
+        elif os.path.isfile(full):
+            out.append((full, keep(pattern) if place is None else place if place.strip('./') else os.path.basename(full)))
+        else:
+            for path in sorted(p for p in glob.glob(full, recursive=True) if os.path.isfile(p)):
+                out.append((path, keep(os.path.relpath(path, base)) if place is None else f'{place}/{os.path.basename(path)}'))
+    for name in windows.get('externalBin', plain.get('externalBin')) or []:
+        for path in glob.glob(glob.escape(os.path.join(base, name)) + '-*-windows-*.exe')[:1]:
+            out.append((path, os.path.basename(name) + '.exe'))
+    return [(source, os.path.normpath(place)) for source, place in out]
+
+
 def front_end(folder):
     deps = {}
     pkg = _json(os.path.join(folder, 'package.json'))
@@ -118,9 +162,9 @@ def hide_user_paths(env, folder, root):
     own = any('rustflags' in _read(os.path.join(here, '.cargo', name))
               for here in _up(folder) if here != os.path.expanduser('~') for name in ('config', 'config.toml'))
     home = os.path.expanduser('~')
-    if not own:
-        env.setdefault('RUSTFLAGS', f'--remap-path-prefix={home}=~ --remap-path-prefix={root}=src')
-    trim = ' '.join(f'/d1trimfile:{p}\\' for p in dict.fromkeys((home, _short(home))))
+    if not own and 'RUSTFLAGS' not in env:                    # the encoded form, because RUSTFLAGS breaks on a space in a path
+        env.setdefault('CARGO_ENCODED_RUSTFLAGS', f'--remap-path-prefix={home}=~\x1f--remap-path-prefix={root}=src')
+    trim = ' '.join(f'/d1trimfile:{p}\\' for p in dict.fromkeys((home, _short(home))) if ' ' not in p)
     env.setdefault('CFLAGS', trim)
     env.setdefault('CXXFLAGS', trim)
 
@@ -386,9 +430,54 @@ def expert_is_stale(source, compiled):
     return os.path.getmtime(compiled) < os.path.getmtime(source) - 30 * 60
 
 
+def _deliver_program(folder, log, options, raw, out_type, out_dir, work, warnings):
+    """Portable .exe, app folder or MSI: the program itself plus the files it expects next to it."""
+    from h2e import command_builder, source_builder
+    from h2e.exe_build import safe_exe_name
+    found = re.findall(r'Built application at:\s*(.+?\.exe)', re.sub(r'\x1b\[[0-9;]*m', '', log))
+    if not found:                                                # older Tauri versions do not print it
+        release = os.path.join(source_builder.cargo_metadata(os.path.join(folder, 'src-tauri'))['target_directory'], 'release')
+        found = sorted(glob.glob(os.path.join(glob.escape(release), '*.exe')), key=os.path.getmtime)[-1:]
+    if not found or not os.path.isfile(found[-1]):
+        return {'success': False, 'error': 'The build finished but the program was not found.'}
+    name, version = product(folder)
+    name, version = options['name'] or name, options['version'] or version or '1.0.0'
+    payload = os.path.join(work, 'app')
+    os.makedirs(payload)
+    program = shutil.copy2(found[-1], os.path.join(payload, safe_exe_name(name) + '.exe'))
+    beside = beside_program(folder)
+    loader = os.path.join(os.path.dirname(found[-1]), 'WebView2Loader.dll')
+    if os.path.isfile(loader):                                   # only made by the GNU version of Rust
+        beside.append((loader, 'WebView2Loader.dll'))
+    for source, place in beside:
+        target = os.path.join(payload, place)
+        if not os.path.abspath(target).startswith(payload + os.sep):
+            raise ValueError(f'The app installs a file outside its own folder ({place}). Choose Setup installer.')
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        shutil.copy2(source, target)
+    icons = (os.path.join(work, 'icon.ico'), os.path.join(folder, 'src-tauri', 'icons', 'icon.ico'))
+    icon = next((i for i in icons if os.path.isfile(i)), None)
+    os.makedirs(out_dir, exist_ok=True)
+    try:
+        result = command_builder._package(jobs.current_job() or command_builder._Printed(), payload, program, name, version,
+                                          options['publisher'], icon, work, out_dir, out_type, source=raw.get('sourceFolder') or folder, options=raw)
+    except (ValueError, RuntimeError, OSError) as exc:
+        return {'success': False, 'error': str(exc)}
+    result['warnings'] = warnings + result['warnings']
+    print(f'App ready: {result["path"]}')
+    return result
+
+
 def build(folder, excluded=None, out_dir='', options=None):
-    """Build the NSIS installer and copy it (with its SHA-256) to out_dir, replacing the old one."""
+    """Build the app and put it (with its SHA-256) in out_dir, replacing the old one.
+
+    ``options['outputType']``: ``installer`` (Tauri's own Setup, the default), ``portable``, ``folder`` or ``msi``.
+    """
     folder = os.path.abspath(folder)
+    raw = dict(options or {})
+    out_type = raw.get('outputType') or 'installer'
+    if out_type == 'portable' and beside_program(folder):
+        return {'success': False, 'error': 'This app needs files next to it, so it cannot be one portable .exe. Choose Application folder or Setup installer.'}
     if not shutil.which('cargo'):
         return {'success': False, 'error': 'A Tauri build needs Rust (cargo). Install it, then try again.'}
     try:
@@ -427,7 +516,9 @@ def build(folder, excluded=None, out_dir='', options=None):
             shutil.move(full, hold)
             aside.append((hold, full))
             print(f'Left out of this build: {os.path.relpath(full, folder)}')
-        cmd = cli + ['build', '--bundles', 'nsis']
+        old = 'package' in _conf(folder) or 'tauri' in _conf(folder)           # Tauri 1
+        bundles = ['--bundles', 'nsis'] if out_type == 'installer' else ['--bundles', 'none'] if old else ['--no-bundle']
+        cmd = cli + ['build'] + bundles
         try:
             extra = build_config(folder, work, options)
         except ValueError as exc:
@@ -462,6 +553,8 @@ def build(folder, excluded=None, out_dir='', options=None):
             res = jobs.run(cmd + ['--ignore-version-mismatches'], cwd=folder, env=env)
         if res.returncode != 0:
             return {'success': False, 'error': 'The Tauri build failed. The log shows the reason.'}
+        if out_type != 'installer':
+            return _deliver_program(folder, res.stdout, options, raw, out_type, out_dir, work, warnings)
         made = [os.path.join(nsis, n) for n in os.listdir(nsis)
                 if n.endswith('.exe') and os.path.getmtime(os.path.join(nsis, n)) != before.get(n)] if os.path.isdir(nsis) else []
         if not made:

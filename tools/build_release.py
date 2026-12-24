@@ -33,8 +33,8 @@ KOFI = 'https://ko-fi.com/adrohal'
 TAGLINE = 'Turn websites, desktop app source code and Python programs into Windows apps and installers.'
 POINTS = (
     'Portable .exe or Setup installer, with your own icon',
-    'React, Vue, Astro, Next.js, PHP, Laravel and plain HTML',
-    'Source to EXE: Tauri, Electron, .NET, Rust or your own build command',
+    'React, Vue, Astro, Next.js, PHP, Laravel, ASP.NET and plain HTML',
+    'Python, Node.js, .NET, Tauri, Electron, Rust and more',
     'Encrypted .env secrets, tested builds, everything stays on your PC',
 )
 # nothing here is shipped: tests, docs, project notes and tooling folders (dot-folders are skipped automatically)
@@ -59,6 +59,15 @@ def sha256(path):
     return digest.hexdigest()
 
 
+def check_contents(setup):
+    """What must never be published, or is missing. '' when the installer holds exactly the app."""
+    from PyInstaller.archive.readers import CArchiveReader
+    tops = {name.replace(chr(92), '/').split('/')[2] for name in CArchiveReader(setup).toc if name.replace(chr(92), '/').startswith('payload/_internal/')}
+    private = sorted(tops & set(EXCLUDE) | {n for n in tops if n.startswith('.')})
+    missing = sorted({'LICENSE', 'builder_ui', 'webview'} - tops)
+    return ('these do not belong in it: ' + ', '.join(private) if private else '') + ('these are missing: ' + ', '.join(missing) if missing else '')
+
+
 def main():
     home = tempfile.mkdtemp(prefix='h2e-release-')
     os.environ['USERPROFILE'] = os.environ['HOME'] = home          # keep the builder's own folders out of your profile
@@ -80,7 +89,7 @@ def main():
     payload = {
         'pythonPath': ROOT, 'entry': 'builder.py', 'exeName': 'HTML2EXE', 'hideConsole': True, 'singleFile': False,
         'isolated': False, 'outputType': 'installer', 'installerEngine': 'builtin', 'appVersion': version,
-        'publisher': PUBLISHER, 'outputDir': out_dir, 'excludeData': list(EXCLUDE), 'extraData': ['LICENSE'],
+        'publisher': PUBLISHER, 'outputDir': os.path.join(home, 'out'), 'excludeData': list(EXCLUDE), 'extraData': ['LICENSE'],
         'brand': brand, 'setupName': setup_name,
         # Pillow can use numpy, HTML2EXE never does: left in, it adds 27 MB when it happens to be installed
         'excludeModules': ['numpy'],
@@ -100,7 +109,11 @@ def main():
     if job.status != 'done':
         print('RELEASE FAILED:', result.get('error'))
         return 1
-    setup = result['exePath']
+    wrong = check_contents(result['exePath'])
+    if wrong:
+        print('RELEASE FAILED:', wrong)
+        return 1
+    setup = shutil.move(result['exePath'], os.path.join(out_dir, os.path.basename(result['exePath'])))
     digest = sha256(setup)
     with open(setup + '.sha256', 'w', encoding='utf-8', newline=chr(10)) as fh:
         fh.write(f'{digest} *{os.path.basename(setup)}\n')

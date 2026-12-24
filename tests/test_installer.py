@@ -5,8 +5,10 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 import uuid
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from h2e import installer, winshell  # noqa: E402
@@ -162,6 +164,21 @@ class InstallTests(InstallerCase):
         self.assertIn('Close it', str(ctx.exception))
         self.assertEqual(os.listdir(self.target), ['Test_App.exe'])
 
+    def test_a_file_that_is_busy_for_a_moment_is_not_called_a_running_app(self):
+        os.makedirs(self.target)
+        exe = write(self.target, 'Test_App.exe', b'old version')
+        held = open(exe, 'rb')                                                        # like an antivirus scan
+        threading.Timer(0.6, held.close).start()
+        self.mod.install({'dir': self.target})
+        with open(exe, 'rb') as fh:
+            self.assertEqual(fh.read(), self.payload_bytes)
+
+    def test_a_folder_that_cannot_be_written_is_not_called_a_running_app(self):
+        with mock.patch.object(self.mod.os, 'makedirs', side_effect=PermissionError('denied')):
+            with self.assertRaises(self.mod.InstallError) as ctx:
+                self.mod._copy_verified(__file__, os.path.join(self.target, 'a.exe'), '', lambda n: None, lambda: False)
+        self.assertIn('not allowed to write', str(ctx.exception))
+
     def test_a_whole_drive_is_not_a_valid_folder(self):
         with self.assertRaises(self.mod.InstallError):
             self.mod.install({'dir': os.path.splitdrive(self.work)[0] + '\\'})
@@ -253,6 +270,7 @@ class UninstallTests(unittest.TestCase):
         self.assertTrue(os.path.isdir(self.install_dir))                      # deleted later, after this process exits
         (cmd, kw), = self.spawned
         self.assertEqual(cmd[:2], ['cmd', '/c'])
+        self.assertEqual(kw['cwd'], os.environ['SystemRoot'])                 # not in the folder it has to delete
         with open(cmd[2], encoding='utf-8') as fh:
             script = fh.read()
         self.assertIn(self.install_dir, script)

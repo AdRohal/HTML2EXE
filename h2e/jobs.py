@@ -10,6 +10,8 @@ import threading
 import time
 import uuid
 
+from .own_tools import clean_env
+
 _LOCK = threading.Lock()
 JOBS = {}
 MAX_LOG_LINES = 5000
@@ -25,6 +27,7 @@ class Job:
         self.kind = kind
         self.status = 'running'          # running | done | error | cancelled
         self.lines = []
+        self.dropped = 0                 # lines cut from the start of a very long log
         self.result = None
         self.started = time.time()
         self.finished = None
@@ -52,17 +55,19 @@ class Job:
             for line in text.splitlines() or ['']:
                 self.lines.append(line)
             if len(self.lines) > MAX_LOG_LINES:
-                del self.lines[:len(self.lines) - MAX_LOG_LINES]
+                cut = len(self.lines) - MAX_LOG_LINES
+                self.dropped += cut
+                del self.lines[:cut]
 
     def snapshot(self, since=0):
         with self._lock:
-            # `since` counts lines ever written; keep it simple: absolute index
+            # `since` counts lines ever written, also the ones that were cut
             return {
                 'id': self.id,
                 'kind': self.kind,
                 'status': self.status,
-                'lines': self.lines[since:],
-                'next': len(self.lines),
+                'lines': self.lines[max(0, since - self.dropped):],
+                'next': self.dropped + len(self.lines),
                 'result': self.result if self.status != 'running' else None,
                 'elapsed': round((self.finished or time.time()) - self.started, 1),
             }
@@ -90,7 +95,7 @@ class Job:
         printable = cmd if isinstance(cmd, str) else ' '.join(cmd)
         self.log(f'$ {printable}')
         proc = subprocess.Popen(
-            cmd, cwd=cwd, env=env, shell=shell,
+            cmd, cwd=cwd, env=clean_env(env), shell=shell,
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             text=True, encoding='utf-8', errors='replace',
             creationflags=flags,
@@ -127,7 +132,7 @@ def run(cmd, cwd=None, env=None, shell=False, **_ignored):
     job = current_job()
     if job is None:
         flags = subprocess.CREATE_NO_WINDOW if sys.platform == 'win32' else 0
-        res = subprocess.run(cmd, cwd=cwd, env=env, shell=shell, stdout=subprocess.PIPE,
+        res = subprocess.run(cmd, cwd=cwd, env=clean_env(env), shell=shell, stdout=subprocess.PIPE,
                              stderr=subprocess.STDOUT, text=True, encoding='utf-8',
                              errors='replace', creationflags=flags)
         return subprocess.CompletedProcess(res.args, res.returncode, res.stdout or '', res.stdout or '')

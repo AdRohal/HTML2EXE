@@ -211,7 +211,8 @@ def uninstall(quiet=False, install_dir=None, ask=None, spawn=None):
         doomed.append(data_dir)
     script = os.path.join(os.environ.get("TEMP", install_dir), CONFIG.get("app_key", "app") + "-uninstall.cmd")
     _delete_script(doomed, script)
-    spawn(["cmd", "/c", script], creationflags=0x08000000 | 0x00000200, close_fds=True)
+    spawn(["cmd", "/c", script], creationflags=0x08000000 | 0x00000200, close_fds=True,
+          cwd=os.environ.get("SystemRoot") or None)          # a folder in which a program stands cannot be deleted
     return 0
 '''
 

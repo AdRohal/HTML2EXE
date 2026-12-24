@@ -179,3 +179,74 @@ Goal: apps with API routes and a database or third-party keys (read from `.env.l
       installer no longer calls hidden PowerShell (a strong malware tell) and creates shortcuts through the shell COM API.
       Not solvable without code signing, which needs a certificate and is out of scope.
 - [ ] The built-in uninstaller still uses a short-lived `cmd` helper to delete the program folder after exit
+
+
+## Universal Windows Application Builder (built 2026-12-22, GitHub feature request by @dominopss)
+
+Goal: evolve HTML2EXE from separate per-type converters into a unified, pluggable visual Windows builder where users pick any script or project folder, see what was detected, pick a destination folder and output type, install missing build tools from the GUI, and build without touching a terminal.
+
+- [x] **Phase 1 — Custom output folder & unified output types** *(implemented)*
+  - Selectable destination folder (defaulting to `Downloads`, never inside the source folder) across Website to EXE, Python to EXE, and Source to EXE
+  - Unified output type choices: **Portable EXE**, **Application folder** (`--onedir` / unpacked folder for fast startup), and **Setup Installer**
+- [x] **Phase 2 — Pluggable backend registry & unified folder inspector**
+  - `h2e/backends/` plugin interface (`detect`, `inspect`, `build`) wrapping Web, Python, Tauri, Rust, and Command builders
+  - Unified `/api/inspect-folder` and `/api/build-universal` endpoints
+  - Explicit `packagingModel` (`standalone` vs `bundled_runtime` vs `system_runtime_launcher`) and `targetRequirements` metadata
+- [x] **Phase 3 — New script & runtime backends**
+  - Standalone Node.js CLI / server apps (bundled `node.exe`, or Node SEA as an experimental option)
+  - PowerShell scripts (`.ps1`) wrapper (clearly labeled as a Runtime Launcher)
+  - Batch scripts (`.bat`/`.cmd`) wrapper (clearly labeled as a Runtime Launcher)
+- [x] **Phase 4 — GUI component & toolchain installer (no-terminal setup)**
+  - Expand System Check for all backend tools (`winget`, `cargo`, `dotnet`, `go`, `flutter`, `cmake`, `pwsh`, `wix`)
+  - One-click GUI install via `pip` (Python deps) and `winget` (official tool installers) with explicit user confirmation, live log, and automatic `PATH` refresh
+- [x] **Phase 5 — Universal "Build App" UI & source-immutability hardening**
+  - Single-screen "Pick folder -> Inspect -> Choose output -> Build" flow with clear Standalone vs Runtime Launcher badges
+  - Move `command_builder` temporary outputs (`h2e-out`) outside the user's source folder
+  - An application folder build can no longer replace the source folder or a folder it did not make
+  - Rust and Tauri projects in a folder with a space in its name build again
+- [x] **Phase 6 — Optional MSI packaging engine**
+  - Optional WiX Toolset v4+ engine in `h2e/installer.py` to produce `.msi` installers alongside Inno Setup / built-in `Setup.exe`
+
+Checked with real builds: `tests/e2e_scripts.py` (PowerShell, Batch, Node.js, Node SEA), `tests/e2e_msi.py --install` (WiX 5.0.2:
+build, install, upgrade, uninstall), and .NET, Rust, Electron, Python and HTML through the new registry.
+
+- [x] **Simple for everyone** (2026-12-23)
+  - One start on the dashboard and one path: pick the folder, check name and icon, press Build. The single-type builders are folded under "More ways to build"
+  - Only what this project can make is shown, with one marked as recommended; the rest is under "More settings" with defaults filled in
+  - A build shows what is happening in plain words; the log stays folded unless something fails without a known reason
+  - A failure says what is wrong and what to do (`h2e/explain.py`), with an Install button when a tool is missing
+  - A folder that cannot be built says why and offers another folder or your own build command
+  - The result says how to share it, and can start the new program
+- [x] **Missing packages** (`h2e/python_imports.py`, `h2e/node_imports.py`): Python and Node.js programs without a complete package list get what their code uses;
+      a program that would not start is not delivered. Real builds of 15 cases: `tests/e2e_missing_packages.py`
+- [x] **Tauri: Portable EXE, Application folder and MSI**, next to its own Setup installer
+- [x] **Test round with more than 100 real builds** of websites, desktop apps and scripts, and the page itself. Fixed: endless copies of Python programs with
+      `multiprocessing`, `.env` files in subfolders that were packed, files opened by a short name, start files in a subfolder, sites without
+      `index.html`, saved data of websites, PHP settings, Rust programs that needed the Visual C++ runtime, typing mistakes in `package.json`
+
+**Known limits / not done**
+- [x] Go, C++ (CMake), Wails and Flutter were built from sample projects with the real tools and the programs were opened. Go programs without a window keep their console, CMake projects
+      with subfolders work, and C++ and Flutter apps carry the Visual C++ files. They stay marked **experimental**: only small samples were tried, no custom icons and no Setup of them on a clean PC
+- [x] **.NET websites** (`h2e/dotnet_site.py`): ASP.NET Core MVC, Blazor Server, Blazor Web App, Blazor WebAssembly and a real site with PostgreSQL were built and
+      opened. Test projects and helper tools of a solution are no longer taken for the app
+- [x] .NET websites ask for missing settings in the app itself (`h2e/setup_screen.py`), and Build App finds them before the build
+- [x] PCs without .NET: the builder gets its own private SDK (`h2e/dotnet_sdk.py`). With .NET hidden from Windows, a desktop app, an ASP.NET site and its installer were built, installed and opened
+- [x] What a finished app says (setup screen, waiting page, error messages) in ten languages (`h2e/words/`). The builder itself and the installers are in English
+- [x] .NET website with SQL Server (LocalDB 2025): built, opened, and moved to another database on the settings screen
+- [ ] .NET websites, not tried yet: external logins (Google, Microsoft)
+- [ ] Later: Streamlit apps and Django sites started through `manage.py`. The builder refuses them with a reason
+- [x] .NET 11 projects: the builder offers the newer SDK before the build
+- [x] Real Laravel, Angular, SvelteKit, Vite, Nuxt, Astro, Next.js and PHP sites were built and opened. A Laravel app starts with an empty database; packing your own rows and uploads is a choice
+- [x] Laravel with MySQL 8.4: the app asks for the database the first time, makes its tables there, and says what is wrong when it cannot reach it
+- [x] The packaged HTML2EXE (V2.8.0) with every developer tool hidden: it downloaded Node.js, Python and .NET by itself and built Vite, Python, WinForms, ASP.NET and Laravel projects
+- [ ] Not tried yet: a second, really clean PC (Setup, MSI, winget tools such as Rust and the C++ Build Tools), Laravel with PostgreSQL
+- [x] The installer code was run for real with winget (WiX 7.0.1, through the Install button) and with pip (Pillow)
+- [x] MSI with WiX 7.0.1: built, installed, upgraded and removed; without accepting the licence it does not build
+- [x] Desktop app builds (Build App and Source to EXE) are listed under Projects; Rebuild fills in the same settings
+- [x] A single Node.js script on the Desktop or in Downloads is packed with the files it names, and nothing else
+- [x] The window behaves like any Windows program (`h2e/window.py`): maximizing leaves the taskbar free, only the title bar moves it,
+      it snaps and can be resized at its edges
+- [x] The local server of the builder and of built apps no longer refuses files when a page loads many at once
+- [x] The built-in installer waits up to 3 seconds for a busy file before it says that the app is running
+- [x] The source folder is never written to: desktop apps are built in a private copy (`h2e/source_copy.py`). Checked by hashing every
+      file before and after real Tauri, Electron, Rust, .NET, Vite and Python builds
