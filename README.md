@@ -6,7 +6,7 @@
 
 **Turn websites, scripts and app projects into Windows programs and installers. No command line needed.**
 
-[![Version](https://img.shields.io/badge/version-2.5-7c3aed)](https://github.com/AdRohal/HTML2EXE/releases)
+[![Version](https://img.shields.io/badge/version-2.8.0-7c3aed)](https://github.com/AdRohal/HTML2EXE/releases)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0f172a)](#requirements)
 [![License](https://img.shields.io/badge/license-MIT-34d399)](./LICENSE)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20me-ff5e5b?logo=ko-fi&logoColor=white)](https://ko-fi.com/adrohal)
@@ -60,9 +60,10 @@ To remove it: Windows **Settings > Apps**, or run `HTML2EXE.exe --uninstall`.
 | To... | You need |
 |---|---|
 | Run HTML2EXE | Windows 10 or 11 (64-bit) and the WebView2 runtime (already on current Windows) |
-| Build apps | **Python 3.10+** (tested on 3.12) with `pip install pyinstaller pywebview Pillow cryptography`, because HTML2EXE packages with PyInstaller. The **System check** page shows what is missing |
-| Build React, Vue, Next.js... | **Node.js 18+** |
-| Use Source to EXE | The tools of your project: Rust, Node.js, .NET SDK, Go, Flutter... and Inno Setup 6 for installers of Electron, .NET and own-command projects |
+| Build websites, Python, Node.js and .NET projects | Nothing to prepare. When Python, Node.js or the .NET SDK is missing, **Build App** downloads it for you, without administrator rights. Your own Python 3.10+ (tested on 3.12) and Node.js 18+ are used when you have them |
+| Build Rust, Tauri, Go and C++ projects | The tools of that language. **Build App** offers to install them with the Windows package manager (`winget`); some ask for administrator permission |
+| Build Flutter and Wails projects | Install Flutter or Wails yourself; HTML2EXE gives you the link |
+| Use Source to EXE | The tools of your project, and Inno Setup 6 for installers of Electron, .NET and own-command projects |
 | Make nicer installers (optional) | [Inno Setup 6](https://jrsoftware.org/isdl.php). Without it the built-in installer is used |
 | Make `.msi` installers (optional) | [WiX Toolset](https://wixtoolset.org/) 4 or newer. From version 6 on, organisations that earn money with it may owe a [maintenance fee](https://wixtoolset.org/osmf/) |
 | Build Android apps (beta) | JDK 17+, Android SDK, Node.js |
@@ -76,8 +77,18 @@ To remove it: Windows **Settings > Apps**, or run `HTML2EXE.exe --uninstall`.
 
 1. **Pick** a folder, or a single script.
 2. **Check** what was found, and the name and icon. Everything else has a good default; version, publisher and other options are under *More settings*. If the folder holds several apps or scripts, choose one.
-3. **Install missing tools** if there are any. The *Install* button shows the package, its maker and its licence, and does nothing until you accept.
+3. **Get missing tools**, if there are any. One panel lists what this PC still needs and how big it is; *Who makes this, and the licences* shows the details. Nothing is downloaded until you press the button.
 4. **Choose** what you want to get (the recommended one is marked) and press **Build**. At the end you can start the new program right there.
+
+<img src="./docs/images/build-app.png" alt="Build App: a React project was found, with the choice of a portable EXE, a folder or a Setup installer" width="860">
+
+**A tool is missing?** One button downloads everything the project needs, then you go straight on to Build:
+
+<img src="./docs/images/missing-tools.png" alt="Build App downloads Node.js and Python for a PC that does not have them" width="860">
+
+**The result** says that it was tested, what the other PC needs, and where the file is:
+
+<img src="./docs/images/build-result.png" alt="A finished build: the Setup file, its size and what the other PC needs" width="860">
 
 When a build fails, the page says what is wrong and what to do, for example "The Python package X could not be found. Check its name in requirements.txt". The full log is one click away. A folder that cannot be built gets a clear answer too, instead of a form.
 
@@ -159,7 +170,9 @@ Every build is remembered. **Projects** lets you rebuild after changing your cod
 
 ### 5. System check
 
-Shows which tools this PC has (Python, PyInstaller, Node.js, Inno Setup, WebView2, Java, Android SDK), what each one unlocks, and installs or links to what is missing. Installing uses `pip`, the Windows package manager (`winget`) or, for the .NET SDK, Microsoft's own download (kept inside HTML2EXE's folder, no administrator rights), only for tools on a fixed list, and only after you accept.
+Shows which tools this PC has (Python, PyInstaller, Node.js, Inno Setup, WebView2, Java, Android SDK), what each one unlocks, and installs or links to what is missing. Python, Node.js and the .NET SDK come from their official websites and are kept inside HTML2EXE's own folder, without administrator rights. Other tools use `pip` or the Windows package manager (`winget`). Only tools on a fixed list can be installed, and only after you accept.
+
+<img src="./docs/images/system-check.png" alt="System check" width="860">
 
 ---
 
@@ -213,7 +226,7 @@ python builder.py
 **Run the tests**
 
 ```powershell
-python -m unittest discover -s tests            # fast unit tests (about 220)
+python -m unittest discover -s tests            # unit tests (about 380)
 python tests/e2e_python.py                      # slow: real Python build
 python tests/e2e_scripts.py                     # slow: PowerShell, Batch and Node.js programs
 python tests/e2e_msi.py                         # slow: needs the WiX Toolset
@@ -241,11 +254,12 @@ h2e/
   source_copy.py      the private copy that desktop apps are built in
   source_builder.py   desktop apps from source (with command_builder.py and tauri_builder.py)
   tool_installer.py   the fixed list of tools the app can install
+  own_tools.py        a private Python and Node.js for PCs without them
   recipes.py          framework detection and builds (npm, Next.js, PHP)
-  dotnet_sdk.py       A private .NET SDK for PCs without one
+  dotnet_sdk.py       a private .NET SDK for PCs without one
   dotnet_site.py      ASP.NET Core and Blazor sites -> EXE
-  setup_screen.py     The setup screen of a finished .NET app
-  words/              What finished apps say, one file per language
+  setup_screen.py     the setup screen of a finished .NET app
+  words/              what finished apps say, one file per language
   python_builder.py   Python -> EXE (python_imports.py reads the code, python_start.py starts the finished program)
   installer.py        installers: Inno Setup, the built-in branded wizard and WiX (MSI)
   secrets.py          .env encryption (AES-256-GCM) and leak scan
@@ -265,7 +279,7 @@ docs/                 roadmap and screenshots
 
 | Version | Highlights |
 |---|---|
-| **V2.8.0** (current) | One **Build App** page for every kind of project: websites, .NET, Python, Node.js, PowerShell, Batch, Tauri, Electron, Rust, Go, C++, Flutter, Wails. MSI installers. Works on a PC without developer tools: one button downloads what a project needs. Finished .NET apps ask for missing settings, in ten languages |
+| **V2.8.0** (current) | One **Build App** page for every kind of project: websites, .NET, Python, Node.js, PowerShell, Batch, Tauri, Electron, Rust, Go, C++, Flutter, Wails. MSI installers. Works on a PC without developer tools: one button downloads what a project needs. Finished .NET and Laravel apps ask for missing settings, in ten languages. HTML files that are not named `index.html` open |
 | **V2.7.1** | Fixes Source to EXE stopping with "expert_is_stale is not defined" on projects with a MetaTrader expert |
 | **V2.7** | **Source to EXE**: installers from the source code of Tauri, Electron, .NET and Rust apps or your own build command (Go, Flutter, Wails and CMake are experimental); monorepos; your own name, version, publisher and icon |
 | **V2.6** | Tauri projects built as one installer, with their Rust back end |
@@ -282,6 +296,7 @@ All versions are on the [Releases](https://github.com/AdRohal/HTML2EXE/releases)
 | Finished programs and installers | `Downloads\`, or the destination folder you choose |
 | Project list and settings | `Documents\HTML2EXE\<project>\` |
 | Build caches (`node_modules`, Python environments) | `Documents\HTML2EXE\<project>\cache\` |
+| Tools HTML2EXE downloaded (Python, Node.js, .NET SDK) | `%LOCALAPPDATA%\HTML2EXE\python\`, `node\`, `dotnet\` |
 | Private copies of desktop app projects, with their build caches | `%LOCALAPPDATA%\HTML2EXE\src\` and `cargo\` (can be large; safe to delete) |
 | Temporary working copy while building | `Downloads\<project>\`, deleted when the build ends |
 | Android builds (beta) | `Documents\HTML2EXE_Android\<app>\` |
@@ -293,7 +308,8 @@ All versions are on the [Releases](https://github.com/AdRohal/HTML2EXE/releases)
 
 | Problem | What to do |
 |---|---|
-| A tool shows as missing | Open **System check**; each row has an Install button or a link |
+| The app shows "Error 404" instead of my page | V2.7.1 only opened a page named `index.html`. Install V2.8.0 or newer and build the folder again |
+| A tool shows as missing | Press the download button in **Build App**, or open **System check**; each row has an Install button or a link |
 | Python build: a module is missing in the `.exe` | Add it to `requirements.txt` or list it under hidden imports; the build log names modules PyInstaller could not find |
 | A script program works here but not on another PC | Look at *The other PC needs* on the build screen: a program the script starts may be missing there |
 | Antivirus flags a built `.exe` or Setup | Unsigned programs are sometimes flagged by heuristics. Install Inno Setup for installers, and add an exception for your own builds |
