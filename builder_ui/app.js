@@ -854,7 +854,7 @@ $$('input[name="pyOut"]').forEach((r) => r.addEventListener('change', () => {
   const single = $('#pySingle');
   if (mode === 'folder') { single.checked = false; single.disabled = true; }
   else if (mode === 'portable') { single.checked = true; single.disabled = false; }
-  else { single.disabled = false; }
+  else { single.checked = false; single.disabled = false; }
 }));
 const pyIcon = iconPicker(PY, 'py');
 $('#pyForm').addEventListener('submit', (e) => {
@@ -995,10 +995,10 @@ toolDialog.addEventListener('cancel', (e) => { if (toolBusy) e.preventDefault();
 const U = { iconData: '', iconFile: '', auto: null, autoOff: false, candidates: [], c: null, path: '', saved: null };
 const OUT_NAMES = { portable: 'Portable', folder: 'App folder', installer: 'Installer', msi: 'MSI installer', zip: 'Zip file' };
 const OUTPUTS = [
-  ['portable', 'Portable EXE', 'One file. Double-click it and the app opens. Nothing to install.'],
-  ['folder', 'Application folder', 'A folder with the app and its files. Often opens faster.'],
-  ['installer', 'Setup installer', 'Installs the app with shortcuts, like most Windows programs.'],
-  ['msi', 'MSI installer', 'For companies that install software on many PCs.'],
+  ['portable', 'Portable EXE', 'One file. Double-click to run; nothing to install. Unsigned single-file EXEs unpack on launch and may trigger antivirus heuristics.'],
+  ['folder', 'Application folder', 'A folder with the app and its files. Opens faster and has fewer antivirus false positives.'],
+  ['installer', 'Setup installer', 'Installs a fast app folder with shortcuts. Install Inno Setup for the cleanest, most trusted installers.'],
+  ['msi', 'MSI installer', 'Windows Installer package (.msi). Good for IT deployment and fewer antivirus warnings.'],
 ];
 const SHARE = {
   portable: 'To share it, send this one file.', folder: 'To share it, send the whole folder, not only the .exe.', installer: 'To share it, send this Setup file. It installs the app.',

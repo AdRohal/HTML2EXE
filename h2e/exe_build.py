@@ -13,7 +13,7 @@ import zlib
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import unquote
 
-from . import iconfinder, installer, jobs, recipes, secrets, workspace
+from . import iconfinder, installer, jobs, recipes, secrets, signing, workspace
 from .launcher import render_launcher
 from .recipes import BuildError
 from .security import project_dir_for
@@ -413,14 +413,21 @@ def _build_exe(data, job):
     icon_path = process_icon(icon_data, build_dir, exe_name, job)
 
     # -- PyInstaller -----------------------------------------------------------
+    version = options.get('appVersion') or meta.get('version') or '1.0.0'
+    publisher = options.get('publisher') or meta.get('author') or ''
+    version_file = os.path.join(build_dir, 'version-info.txt')
+    with open(version_file, 'w', encoding='utf-8') as fh:
+        fh.write(installer.version_info_text(project_name, version, publisher, exe_name))
     work = os.path.join(build_dir, 'work')
     os.makedirs(work, exist_ok=True)
     app_out = os.path.join(build_dir, 'dist')                  # delivered only after the self-test
     os.makedirs(app_out, exist_ok=True)
-    bundle_flag = '--onedir' if as_folder else '--onefile'
+    use_dir = as_folder or as_installer                        # installers wrap a folder: faster startup, fewer AV false positives
+    bundle_flag = '--onedir' if use_dir else '--onefile'
     cmd = python_for_pyinstaller() + [
         '-m', 'PyInstaller', bundle_flag, '--windowed', '--noupx', '-y',
         f'--name={exe_name}', f'--distpath={app_out}', f'--workpath={work}', f'--specpath={build_dir}',
+        f'--version-file={version_file}',
         '--hidden-import=webview', '--hidden-import=webview.js', '--hidden-import=winreg',
         f'--add-data={source_dir}{os.pathsep}_project',
     ]
@@ -442,11 +449,15 @@ def _build_exe(data, job):
         return {'success': False, 'error': 'PyInstaller failed. See the log for details. '
                                            '(Is it installed? Run: pip install pyinstaller pywebview)'}
 
-    exe_path = (os.path.join(app_out, exe_name, exe_name + '.exe') if as_folder
+    exe_path = (os.path.join(app_out, exe_name, exe_name + '.exe') if use_dir
                 else os.path.join(app_out, exe_name + '.exe'))
     if not os.path.isfile(exe_path):
         return {'success': False, 'error': 'PyInstaller finished but the EXE was not created.'}
-    if as_folder:
+    try:
+        signing.sign_file(exe_path, description=project_name, log=job.log)
+    except RuntimeError as exc:
+        return {'success': False, 'error': str(exc)}
+    if use_dir:
         folder_path = os.path.dirname(exe_path)
         size_mb = workspace.folder_size(folder_path) / (1024 * 1024)
         job.log(f'Application folder built in {time.time() - t0:.0f}s ({size_mb:.1f} MB)')
@@ -476,11 +487,10 @@ def _build_exe(data, job):
     if as_folder:
         result['_deliver'] = (folder_path, app_folder)         # moved by build_exe, after the working copy is gone
     if as_installer:
-        version = options.get('appVersion') or meta.get('version') or '1.0.0'
-        publisher = options.get('publisher') or meta.get('author') or ''
         try:
             setup_path = installer.build_installer(job, build_dir, exe_path, exe_name, project_name, version,
                                                    publisher, icon_path, output_dir, engine,
+                                                   payload_dir=os.path.dirname(exe_path),
                                                    settings_link=bool(config['needs'] or config['servers'] or config.get('settings')),
                                                    **installer.msi_options(options))
         except RuntimeError as exc:
@@ -488,7 +498,7 @@ def _build_exe(data, job):
         setup_mb = os.path.getsize(setup_path) / (1024 * 1024)
         check = installer.self_test(setup_path, build_dir, job) if engine == 'builtin' else {'ok': True}
         job.log(f'Installer ready ({setup_mb:.1f} MB): {setup_path}')
-        result.update({'message': 'Installer created successfully!', 'exePath': setup_path,
+        result.update({'message': 'Installer created successfully!', 'exePath': setup_path, 'folder': output_dir,
                        'exeName': os.path.basename(setup_path), 'sizeMb': round(setup_mb, 1),
                        'appSizeMb': round(size_mb, 1),
                        'installer': {'verified': check['ok'], 'version': installer.normalize_version(version),

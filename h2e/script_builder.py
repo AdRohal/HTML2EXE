@@ -10,7 +10,7 @@ import shutil
 import subprocess
 import uuid
 
-from . import iconfinder, installer, projects, python_builder, script_launcher, secrets, workspace
+from . import iconfinder, installer, projects, python_builder, script_launcher, secrets, signing, workspace
 from .exe_build import python_for_pyinstaller, safe_exe_name
 from .recipes import BuildError
 from .security import is_safe_project_id, project_dir_for
@@ -106,7 +106,7 @@ class Build:
             with open(hooks[0], 'w', encoding='utf-8') as fh:
                 fh.write(python_builder.uninstall_hook_source(self.name, self.exe_name))
         self.icon_path = self.icon()
-        one_file = self.out_type != 'folder'
+        one_file = self.out_type == 'portable'
         spec = os.path.join(build_dir, self.exe_name + '.spec')
         with open(spec, 'w', encoding='utf-8') as fh:
             fh.write(python_builder.build_spec(main, build_dir, self.exe_name, datas, hidden, not launcher.get('hide_console'),
@@ -120,6 +120,10 @@ class Build:
         exe = os.path.join(dist, *([] if one_file else [self.exe_name]), self.exe_name + '.exe')
         if not os.path.isfile(exe):
             raise BuildError('PyInstaller finished but the program was not created.')
+        try:
+            signing.sign_file(exe, description=self.name, log=job.log)
+        except RuntimeError as exc:
+            raise BuildError(str(exc)) from exc
         return exe
 
     def self_test(self, exe):
@@ -149,14 +153,15 @@ class Build:
     def deliver(self, exe, check, warnings=(), extra=None):
         """Move or wrap the finished program into the destination folder, and remember the project."""
         job, info = self.job, None
-        app_mb = (workspace.folder_size(os.path.dirname(exe)) if self.out_type == 'folder' else os.path.getsize(exe)) / 1048576
+        app_mb = (workspace.folder_size(os.path.dirname(exe)) if self.out_type != 'portable' else os.path.getsize(exe)) / 1048576
         try:
             if self.out_type == 'folder':
                 dest = workspace.deliver_app_folder(os.path.dirname(exe), os.path.join(self.output_dir, self.exe_name))
                 final, where = os.path.join(dest, self.exe_name + '.exe'), dest
             elif self.engine:
                 final = installer.build_installer(job, self.build_dir, exe, self.exe_name, self.name, self.version, self.publisher,
-                                                  self.icon_path, self.output_dir, self.engine, **installer.msi_options(self.config))
+                                                  self.icon_path, self.output_dir, self.engine, payload_dir=os.path.dirname(exe),
+                                                  **installer.msi_options(self.config))
                 where = self.output_dir
                 ok = installer.self_test(final, self.build_dir, job)['ok'] if self.engine == 'builtin' else True
                 info = {'engine': self.engine, 'verified': ok, 'version': self.version, 'publisher': self.publisher,

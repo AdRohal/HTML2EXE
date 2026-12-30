@@ -32,7 +32,7 @@ import unicodedata
 import uuid
 import zlib
 
-from . import dashboard, iconfinder, installer, jobs, python_imports, python_start, workspace
+from . import dashboard, iconfinder, installer, jobs, python_imports, python_start, signing, workspace
 from .exe_build import python_for_pyinstaller
 from .recipes import BuildError
 from .security import is_safe_project_id, project_dir_for
@@ -519,17 +519,7 @@ def _prepare_icon(icon_data, build_dir, exe_name):
         return None
 
 
-def version_info_text(name, version, publisher, exe_name):
-    """PyInstaller ``--version-file`` text: what Windows shows in the file's Details tab."""
-    nums = [int(x) for x in (installer.normalize_version(version).split('.') + ['0', '0', '0', '0'])[:4]]
-    ver = '.'.join(str(n) for n in nums)
-    strings = [('CompanyName', installer.clean_publisher(publisher)), ('FileDescription', name),
-               ('FileVersion', ver), ('InternalName', exe_name), ('OriginalFilename', exe_name + '.exe'),
-               ('ProductName', name), ('ProductVersion', ver)]
-    body = ', '.join(f'StringStruct({k!r}, {v!r})' for k, v in strings)
-    return (f"VSVersionInfo(\n  ffi=FixedFileInfo(filevers={tuple(nums)!r}, prodvers={tuple(nums)!r}, mask=0x3f, flags=0x0,"
-            f" OS=0x40004, fileType=0x1, subtype=0x0, date=(0, 0)),\n  kids=[\n    StringFileInfo([StringTable('040904B0', "
-            f"[{body}])]),\n    VarFileInfo([VarStruct('Translation', [1033, 1200])])\n  ]\n)\n")
+version_info_text = installer.version_info_text
 
 
 # Runs inside the spec. A package that opens its own data files (fonts, templates, lists) fails later, in the middle of its work, when
@@ -867,7 +857,12 @@ def convert(data):
     exe_name = safe_exe_name(name)
     out_type = data.get('outputType') or 'portable'
     as_installer = out_type in ('installer', 'msi')
-    single_file = False if out_type == 'folder' else bool(data.get('singleFile', True))
+    if out_type == 'folder':
+        single_file = False
+    elif data.get('singleFile') is not None:
+        single_file = bool(data['singleFile'])
+    else:
+        single_file = not as_installer
     optimize = bool(data.get('optimize', False))
     uac_admin = bool(data.get('uacAdmin', False))
     isolated = data.get('isolated', True) is not False
@@ -977,7 +972,7 @@ def convert(data):
         with open(version_file, 'w', encoding='utf-8') as fh:
             fh.write(version_info_text(name, version, publisher, exe_name))
         hooks = []
-        if as_installer and engine == 'builtin':
+        if (as_installer and engine == 'builtin') or data.get('includeUninstallHook'):
             hook = os.path.join(build_dir, 'h2e_uninstall_hook.py')
             with open(hook, 'w', encoding='utf-8') as fh:
                 fh.write(uninstall_hook_source(name, exe_name))
@@ -1055,6 +1050,7 @@ def convert(data):
         if missing_modules:
             warnings.append('PyInstaller could not find: ' + ', '.join(missing_modules)
                             + '. If the program needs them, add them to requirements.txt (or list them under hidden imports).')
+        signing.sign_file(exe_path, description=name, log=print)
         size_mb = (os.path.getsize(exe_path) if single_file
                    else workspace.folder_size(os.path.dirname(exe_path))) / (1024 * 1024)
         if not single_file and not as_installer:

@@ -38,7 +38,7 @@
 <header class="titlebar" id="titlebar">
   <div class="tb-title">HTML to EXE Builder</div>
   <div class="tb-controls">
-    <span class="tb-version" id="appVersion" title="Version">V2.8.0</span>
+    <span class="tb-version" id="appVersion" title="Version">V2.8.1</span>
     <button class="tb-btn" id="winMin" tabindex="-1" aria-label="Minimize"><svg class="i"><use href="#i-min"/></svg></button>
     <button class="tb-btn" id="winMax" tabindex="-1" aria-label="Maximize" title="Maximize"><svg class="i"><use href="#i-max"/></svg></button>
     <button class="tb-btn tb-close" id="winClose" tabindex="-1" aria-label="Close"><svg class="i"><use href="#i-close"/></svg></button>
@@ -539,9 +539,9 @@
           </div>
           <fieldset class="output-choice">
             <legend>What should it create?</legend>
-            <label class="choice"><input type="radio" name="pyOut" value="portable" checked><span><b>Portable EXE</b><small>One .exe file. Double-click to run it; nothing is installed.</small></span></label>
-            <label class="choice"><input type="radio" name="pyOut" value="folder"><span><b>Application folder</b><small>Unpacked folder with the .exe and its files. Starts faster than a single .exe.</small></span></label>
-            <label class="choice"><input type="radio" name="pyOut" value="installer"><span><b>Installer</b><small>A Setup program with Start menu and desktop shortcuts. Removable from Windows settings, no administrator rights.</small></span></label>
+            <label class="choice"><input type="radio" name="pyOut" value="portable" checked><span><b>Portable EXE</b><small>One .exe file. Double-click to run it; nothing is installed. Unsigned single-file EXEs may trigger antivirus heuristics.</small></span></label>
+            <label class="choice"><input type="radio" name="pyOut" value="folder"><span><b>Application folder</b><small>Unpacked folder with the .exe and its files. Starts faster and triggers fewer antivirus false positives.</small></span></label>
+            <label class="choice"><input type="radio" name="pyOut" value="installer"><span><b>Installer</b><small>A Setup program with Start menu and desktop shortcuts. Installs a fast folder; removable from Windows settings.</small></span></label>
           </fieldset>
           <div class="field wide">
             <label for="pyOutDir">Destination folder <span class="opt">optional</span></label>

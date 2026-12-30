@@ -6,7 +6,7 @@
 
 **Turn websites, scripts and app projects into Windows programs and installers. No command line needed.**
 
-[![Version](https://img.shields.io/badge/version-2.8.0-7c3aed)](https://github.com/AdRohal/HTML2EXE/releases)
+[![Version](https://img.shields.io/badge/version-2.8.1-7c3aed)](https://github.com/AdRohal/HTML2EXE/releases)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0f172a)](#requirements)
 [![License](https://img.shields.io/badge/license-MIT-34d399)](./LICENSE)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20me-ff5e5b?logo=ko-fi&logoColor=white)](https://ko-fi.com/adrohal)
@@ -37,7 +37,7 @@ Everything runs on your PC. Nothing is uploaded anywhere.
 
 ## Download and install
 
-1. Open the [**Releases**](https://github.com/AdRohal/HTML2EXE/releases) page and download `HTML2EXE-Installer-V2.8.0.exe`.
+1. Open the [**Releases**](https://github.com/AdRohal/HTML2EXE/releases) page and download `HTML2EXE-Installer-V2.8.1.exe` (or `HTML2EXE-Portable-V2.8.1.zip` for a no-install portable copy).
 2. Run it. The wizard shows the license, then asks where to install:
    - **Only for me** (recommended): no administrator permission needed.
    - **For all users of this PC**: Windows asks for administrator permission and it installs to `Program Files`.
@@ -51,9 +51,11 @@ Everything runs on your PC. Nothing is uploaded anywhere.
 
 To remove it: Windows **Settings > Apps**, or run `HTML2EXE.exe --uninstall`.
 
-> **Check your download (optional).** Each release has a `.sha256` file. In PowerShell: `Get-FileHash .\HTML2EXE-Installer-V2.8.0.exe -Algorithm SHA256`, then compare it with the file.
+> **Check your download (optional).** Each release has a `.sha256` file. In PowerShell: `Get-FileHash .\HTML2EXE-Installer-V2.8.1.exe -Algorithm SHA256`, then compare it with the file.
 >
-> **SmartScreen.** The installer is not code-signed, so Windows may say "unknown publisher". Choose *More info > Run anyway*. Signing needs a paid certificate.
+> **SmartScreen & Antivirus (False Positives).** Because HTML2EXE is free open-source software and releases are not yet Authenticode code-signed, Windows SmartScreen, Windows Defender, or Norton may flag the installer or generated single-file `.exe`s via generic PyInstaller heuristics. You can verify the SHA-256 above, use the portable `.zip` release, or run directly from source with Python (`pip install -r requirements.txt` then `python builder.py`). For apps you build yourself, **Application folder**, **Inno Setup**, or **MSI** produce far fewer false positives than single-file Portable `.exe`.
+>
+> **Optional code signing.** If you have a Windows code-signing certificate and `signtool.exe` (Windows SDK), set `H2E_SIGN_PFX` (and `H2E_SIGN_PASSWORD`) or `H2E_SIGN_THUMBPRINT` / `H2E_SIGN_SUBJECT` before launching HTML2EXE or running `tools/build_release.py` to automatically Authenticode-sign both built `.exe`s and installers.
 
 ### Requirements
 
@@ -279,7 +281,8 @@ docs/                 roadmap and screenshots
 
 | Version | Highlights |
 |---|---|
-| **V2.8.0** (current) | One **Build App** page for every kind of project: websites, .NET, Python, Node.js, PowerShell, Batch, Tauri, Electron, Rust, Go, C++, Flutter, Wails. MSI installers. Works on a PC without developer tools: one button downloads what a project needs. Finished .NET and Laravel apps ask for missing settings, in ten languages. HTML files that are not named `index.html` open |
+| **V2.8.1** (current) | Inno Setup release installer + portable `.zip` archive, `--onedir` app payloads inside installers (faster startup, fewer antivirus false positives), Windows PE version info on all web & built-in installer builds, and optional Authenticode signing (`H2E_SIGN_*`) |
+| **V2.8.0** | One **Build App** page for every kind of project: websites, .NET, Python, Node.js, PowerShell, Batch, Tauri, Electron, Rust, Go, C++, Flutter, Wails. MSI installers. Works on a PC without developer tools: one button downloads what a project needs. Finished .NET and Laravel apps ask for missing settings, in ten languages. HTML files that are not named `index.html` open |
 | **V2.7.1** | Fixes Source to EXE stopping with "expert_is_stale is not defined" on projects with a MetaTrader expert |
 | **V2.7** | **Source to EXE**: installers from the source code of Tauri, Electron, .NET and Rust apps or your own build command (Go, Flutter, Wails and CMake are experimental); monorepos; your own name, version, publisher and icon |
 | **V2.6** | Tauri projects built as one installer, with their Rust back end |
@@ -312,7 +315,7 @@ All versions are on the [Releases](https://github.com/AdRohal/HTML2EXE/releases)
 | A tool shows as missing | Press the download button in **Build App**, or open **System check**; each row has an Install button or a link |
 | Python build: a module is missing in the `.exe` | Add it to `requirements.txt` or list it under hidden imports; the build log names modules PyInstaller could not find |
 | A script program works here but not on another PC | Look at *The other PC needs* on the build screen: a program the script starts may be missing there |
-| Antivirus flags a built `.exe` or Setup | Unsigned programs are sometimes flagged by heuristics. Install Inno Setup for installers, and add an exception for your own builds |
+| Antivirus flags a built `.exe` or Setup | Unsigned PyInstaller single-file `.exe`s unpack to `%TEMP%` on launch and are frequently flagged by Defender/Norton heuristics (false positives). Prefer **Application folder**, **Inno Setup**, or **MSI** (which now install a non-self-extracting folder), or configure `H2E_SIGN_PFX` / `H2E_SIGN_THUMBPRINT` to Authenticode-sign your builds |
 | "The requested operation requires elevation" | Fixed in V2.5: the installer now starts the app through Windows so the administrator prompt appears |
 | Android: `JAVA_HOME` or SDK not found | Install Android Studio, or set `JAVA_HOME` / `ANDROID_HOME` |
 | First Android build takes very long | It downloads about 1 GB; this is normal |
